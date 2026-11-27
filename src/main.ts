@@ -1,0 +1,398 @@
+/**
+ * Boot: load fonts, create the renderer, build the world, wire the HUD and
+ * panels, start the loop.
+ */
+
+import "./style.css";
+import "@fontsource/space-grotesk/latin-500.css";
+import "@fontsource/space-grotesk/latin-600.css";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/noto-sans-jp/500.css";
+
+import { Sfx } from "./audio";
+import { loadContent } from "./content";
+import type { Progress } from "./types";
+import { daysSince, plural } from "./format";
+import { createHud } from "./ui/hud";
+import { createPanels } from "./ui/panels";
+import { createWelcome, type Welcome } from "./ui/welcome";
+import { LANDMARKS, zoneAt } from "./world/map";
+import { PixelRenderer } from "./world/render";
+import { World } from "./world/scene";
+import type { InteractKind } from "./world/build";
+import { daylightAt, kolkataHour, type SkyMode } from "./world/fx";
+
+const INACTIVE_DAYS = 14;
+
+const SKY_KEY = "ronin-sky";
+const SKY_ORDER: SkyMode[] = ["auto", "day", "night"];
+const isSkyMode = (v: string | null): v is SkyMode => v === "auto" || v === "day" || v === "night";
+
+/** ?sky=day|night|auto for this visit, else the remembered choice, else follow the clock. */
+function initialSky(): SkyMode {
+  const param = new URLSearchParams(location.search).get("sky");
+  if (isSkyMode(param)) return param;
+  try {
+    const stored = localStorage.getItem(SKY_KEY);
+    if (isSkyMode(stored)) return stored;
+  } catch {
+    /* storage blocked */
+  }
+  return "auto";
+}
+
+/** Every kanji drawn into canvas textures or shown in toasts; loaded up front. */
+const KANJI_SAMPLE = "浪人電脳夜雨刀闘赤道刃巻鍛封辻門場技鎖索引報勝記具類一二三四五六七八九十試斬破壁未鐘旗";
+
+/** Centre of the arena scoreboard face; the crisp HTML label is anchored here. */
+const BOARD_ANCHOR = { x: LANDMARKS.scoreboard.x, y: 4.7, z: LANDMARKS.scoreboard.z + 0.2 };
+const BOARD_LABEL_RANGE = 46;
+
+async function loadFonts(): Promise<void> {
+  if (!("fonts" in document)) return;
+  const wanted = [
+    document.fonts.load("500 26px 'Noto Sans JP'", KANJI_SAMPLE),
+    document.fonts.load("600 30px 'Space Grotesk'", "0123456789—RONIN"),
+    document.fonts.load("500 16px 'Space Grotesk'", "RONIN"),
+    document.fonts.load("400 14px 'Inter'", "Inter"),
+    document.fonts.load("500 14px 'Inter'", "RANK BREAKS"),
+  ];
+  const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, 4000));
+  await Promise.race([Promise.all(wanted).then(() => undefined), timeout]);
+}
+
+function isTouchDevice(): boolean {
+  return window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+}
+
+const TEST_MODE = import.meta.env.MODE === "test";
+
+/** The welcome screen shows on every visit; ?welcome=0 skips it, ?open= skips it, test builds need ?welcome=1. */
+function wantsWelcome(): boolean {
+  const q = new URLSearchParams(location.search);
+  const w = q.get("welcome");
+  if (w === "0" || w === "1") return w === "1";
+  return !TEST_MODE && !q.has("open");
+}
+
+/** Data from content/. Test builds (`vite build --mode test`) accept ?patch=<json> to override top-level keys. */
+function resolveData(): Progress {
+  const progress = loadContent();
+  if (!TEST_MODE) return progress;
+  const raw = new URLSearchParams(location.search).get("patch");
+  if (!raw) return progress;
+  try {
+    const patch = JSON.parse(raw) as Partial<Progress>;
+    return { ...structuredClone(progress), ...patch };
+  } catch {
+    return progress;
+  }
+}
+
+async function boot(): Promise<void> {
+  const canvas = document.getElementById("world") as HTMLCanvasElement | null;
+  const bootEl = document.getElementById("boot");
+  if (!canvas) throw new Error("Canvas missing");
+
+  const data = resolveData();
+  // Created first so the very first gesture (even during boot) unlocks audio.
+  const sfx = new Sfx();
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const touch = isTouchDevice();
+  const inactiveDays = daysSince(data.lastActive);
+  const dimmed = inactiveDays === null || inactiveDays > INACTIVE_DAYS;
+
+  await loadFonts();
+
+  const hud = createHud(data, { touch });
+  hud.setBoardData(data.gsa);
+  if (dimmed) {
+    hud.setNotice(inactiveDays === null ? "Lanterns dim · last op date unknown" : `Lanterns dim · ${plural(inactiveDays, "day")} since last op`);
+  }
+
+  const pixel = new PixelRenderer({
+    canvas,
+    touch,
+    onQualityChange: (q) => {
+      world.setQuality(q);
+      hud.setQualityLabel(q);
+    },
+  });
+
+  const unsealed = (a: InteractKind): boolean => a.kind === "gate" && !!data.goals[a.index]?.done;
+
+  const panels = createPanels(data, {
+    reducedMotion,
+    onClose: () => {
+      world.unfocus();
+      world.setOpenItem(null); // sheathe the blade / roll the scroll back
+      sfx.close();
+    },
+    onNavigate: (action) => {
+      // Turn toward the item only when it is nearby (Previous / Next at the
+      // stands); opening one from the Index elsewhere leaves the view alone.
+      const next = world.findInteractable(action);
+      if (next && Math.hypot(next.approach.x - world.position.x, next.approach.z - world.position.z) < 12) world.focusOn(next);
+      else world.unfocus();
+      const shown = panels.open(action);
+      world.setOpenItem(shown);
+      sfx.open(shown, unsealed(shown));
+      frameBesideDialog();
+    },
+  });
+  document.getElementById("panel")?.addEventListener("click", (e) => {
+    if ((e.target as Element).closest("button, a")) sfx.tick();
+  });
+
+  /** On wide screens, frame the inspected item in the free space left of the centred dialog. */
+  const phoneLayout = window.matchMedia("(max-width: 720px), (max-height: 520px)");
+  const frameBesideDialog = (): void => {
+    const el = document.getElementById("panel");
+    const centred = el && !el.hidden && !el.classList.contains("index") && !phoneLayout.matches;
+    world.setDialogLeft(centred ? el.getBoundingClientRect().left : null);
+  };
+
+  const world = new World(
+    data,
+    canvas,
+    pixel.renderer,
+    {
+      onZoneEnter: (zone) => {
+        hud.showToast(zone.kanji, zone.name);
+        sfx.zone(zone.id);
+      },
+      onPrompt: (target) => {
+        hud.setPrompt(target ? target.label : null);
+        hud.setCrosshair(target !== null);
+        if (target) sfx.hover();
+      },
+      onInteract: (target) => {
+        world.unlock();
+        // The gong and the braziers act in the world and open no dialog.
+        if (target.action.kind === "gong") {
+          world.strikeGong();
+          sfx.gong();
+          const g = data.gsa;
+          hud.showToast("鐘", `Rank ${g.rank === null ? "—" : `#${g.rank}`} · ${g.totalBreaks === null ? "—" : g.totalBreaks} breaks`);
+          return;
+        }
+        if (target.action.kind === "brazier") {
+          world.stoke(target.action.index);
+          sfx.stoke(target.action.index);
+          return;
+        }
+        if (target.action.kind === "cut") {
+          // Slash the tatami at the dojo stand; its top half only falls if the roll stood whole.
+          const whole = world.fx.cutT < 0;
+          world.cut();
+          sfx.cut(whole);
+        }
+        world.focusOn(target);
+        // Draw the blade / unroll the scroll the dialog shows (the first one when opened from an altar).
+        const shown = panels.open(target.action);
+        world.setOpenItem(shown);
+        sfx.open(shown, unsealed(shown));
+        frameBesideDialog();
+      },
+      onMove: () => panels.close(),
+      onLockChange: (locked) => hud.showHint(locked ? "Mouse locked · click to use · Esc to release" : null, 3500),
+      onStep: () => sfx.step(world.position.x, world.position.z),
+    },
+    { reducedMotion, touch, dimmed },
+  );
+
+  world.setQuality(pixel.quality);
+  hud.setQualityLabel(pixel.quality);
+  hud.onIndex(() => {
+    world.unlock();
+    panels.openIndex();
+    sfx.index();
+  });
+  const toggleSound = (): void => {
+    const on = sfx.toggle();
+    hud.setSound(on);
+    welcome?.setSound(on);
+    if (!on) return;
+    sfx.tick();
+    if (welcome?.isOpen() && welcome.isAwake()) sfx.startTheme();
+  };
+  hud.setSound(sfx.on);
+  hud.onSound(toggleSound);
+
+  let sky = initialSky();
+  world.fx.setSkyMode(sky, true);
+  hud.setSky(sky);
+  const cycleSky = (): void => {
+    sky = SKY_ORDER[(SKY_ORDER.indexOf(sky) + 1) % SKY_ORDER.length];
+    try {
+      localStorage.setItem(SKY_KEY, sky);
+    } catch {
+      /* storage blocked: the choice lasts this visit only */
+    }
+    world.fx.setSkyMode(sky);
+    hud.setSky(sky);
+    sfx.tick();
+  };
+  hud.onSky(cycleSky);
+
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === "KeyM") toggleSound();
+    else if (e.code === "KeyN") cycleSky();
+  });
+  hud.onAction(() => world.interact());
+  hud.onStick((x, y) => world.setStick(x, y));
+  const showControlsHint = (): void =>
+    hud.showHint(touch ? "Drag to look · tap to walk · joystick to move" : "Drag to look · WASD to walk · double-click to lock the mouse", 7000);
+
+  let welcome: Welcome | null = null;
+  if (wantsWelcome()) {
+    // Sound on the welcome screen: start audio now if the browser allows it.
+    // If it holds sound back until a gesture, the screen opens dormant and
+    // that first press starts the sound and lights the card. ?gate=0|1 forces it.
+    const gateParam = new URLSearchParams(location.search).get("gate");
+    const playing = await sfx.tryStart();
+    const gate = gateParam === "1" || (gateParam !== "0" && sfx.on && !playing);
+    welcome = createWelcome(data, {
+      touch,
+      reducedMotion,
+      gate,
+      soundOn: sfx.on,
+      onWake: () => {
+        sfx.welcome(reducedMotion);
+        sfx.startTheme();
+      },
+      onHover: () => sfx.hover(),
+      onEnter: () => {
+        sfx.stopTheme();
+        sfx.enter();
+        showControlsHint();
+        // Name the zone you stand in once the cut has cleared.
+        window.setTimeout(() => {
+          const zone = zoneAt(world.position.x, world.position.z);
+          if (zone) hud.showToast(zone.kanji, zone.name);
+        }, 500);
+      },
+    });
+  } else showControlsHint();
+
+  /** Behind the welcome screen: a slow look across the crossroads from the dojo steps, swaying between moon and sun. */
+  const establishingShot = (t: number): void => {
+    const cam = world.camera;
+    const sway = reducedMotion ? 0 : Math.sin(t * 0.07) * 0.42;
+    cam.position.set(0, 2.5 + (reducedMotion ? 0 : Math.sin(t * 0.3) * 0.05), 10.8);
+    cam.rotation.set(0.1, sway, 0);
+  };
+
+  // Debug aid: ?open=index|operator|scoreboard|blades|scrolls|forge|informant|cut|gate0..2|path0..4
+  const openParam = new URLSearchParams(location.search).get("open");
+  if (openParam) {
+    const gate = /^gate(\d)$/.exec(openParam);
+    if (openParam === "index") panels.openIndex();
+    else if (gate) panels.open({ kind: "gate", index: Number(gate[1]) });
+    else if (/^path\d$/.test(openParam)) panels.open({ kind: "path", index: Number(openParam.slice(4)) });
+    else if (["operator", "scoreboard", "blades", "scrolls", "forge", "informant", "cut"].includes(openParam)) panels.open({ kind: openParam } as InteractKind);
+  }
+
+  const onResize = (): void => {
+    pixel.resize(world.camera);
+    if (panels.isOpen()) frameBesideDialog();
+  };
+  window.addEventListener("resize", onResize);
+  window.visualViewport?.addEventListener("resize", onResize);
+  onResize();
+
+  if (TEST_MODE) {
+    // Hooks for the browser test harness.
+    (window as unknown as { __ronin: unknown }).__ronin = {
+      world,
+      data,
+      pixel,
+      panels,
+      sfx,
+      Sfx,
+      welcome,
+      daylightAt,
+      kolkataHour,
+      project: (x: number, y: number, z: number) => world.project(x, y, z),
+    };
+  }
+
+  const debug = new URLSearchParams(location.search).has("debug");
+  let last = performance.now();
+  const start = last;
+  let running = true;
+  let toriiSeen = world.fx.toriiCount;
+  let isDay = false;
+  const frame = (now: number): void => {
+    if (!running) return;
+    const dtMs = now - last;
+    last = now;
+    const dt = Math.min(0.05, dtMs / 1000);
+    const t = (now - start) / 1000;
+    world.update(dt, t);
+    const welcoming = welcome?.isOpen() ?? false;
+    if (welcoming) establishingShot(t);
+    pixel.render(world.scene, world.camera, dtMs, now);
+    const daylight = world.fx.daylight;
+    // Behind the welcome screen you hear the crossroads, where the camera is.
+    const ear = welcoming ? world.camera.position : world.position;
+    sfx.update(ear.x, ear.z, welcoming ? Math.PI + world.camera.rotation.y : world.yaw, dt, daylight, world.fx.cat.root.position);
+    if (daylight > 0.5 !== isDay) {
+      isDay = daylight > 0.5;
+      document.body.classList.toggle("day", isDay);
+    }
+    if (world.fx.toriiCount !== toriiSeen) {
+      toriiSeen = world.fx.toriiCount;
+      sfx.torii();
+    }
+
+    // Crisp scoreboard numbers follow the board; hidden from behind or far away.
+    const p = world.project(BOARD_ANCHOR.x, BOARD_ANCHOR.y, BOARD_ANCHOR.z);
+    const onScreen = p.inFront && p.x > -400 && p.x < window.innerWidth + 400 && p.y > -400 && p.y < window.innerHeight + 400;
+    const facing = world.position.z > BOARD_ANCHOR.z - 0.3;
+    const visible = onScreen && facing && p.distance < BOARD_LABEL_RANGE && !panels.isOpen() && !welcoming;
+    const lens = 62 / world.camera.fov; // grows as the inspect focus narrows the lens
+    const narrow = window.innerWidth < 720;
+    const scale = Math.min(narrow ? 1.5 : 3, Math.max(0.28, (13 / Math.max(1, p.distance)) * lens)) * (narrow ? 0.75 : 1);
+    hud.setBoardLabel(p.x, p.y, scale, visible);
+
+    if (debug && Math.floor(t) !== Math.floor(t - dt)) {
+      const c = world.camera.position;
+      const q = world.position;
+      console.log(
+        `[debug] t=${t.toFixed(1)} cam=(${c.x.toFixed(1)},${c.y.toFixed(1)},${c.z.toFixed(1)}) player=(${q.x.toFixed(1)},${q.z.toFixed(1)}) yaw=${world.yaw.toFixed(2)} pitch=${world.pitch.toFixed(2)} q=${pixel.quality} px=${pixel.pixelSize} buf=${pixel.width}x${pixel.height} calls=${pixel.renderer.info.render.calls} tris=${pixel.renderer.info.render.triangles}`,
+      );
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") last = performance.now();
+  });
+
+  window.addEventListener("beforeunload", () => {
+    running = false;
+    world.dispose();
+    sfx.dispose();
+    hud.dispose();
+    pixel.dispose();
+  });
+
+  if (bootEl) {
+    bootEl.classList.add("hide");
+    window.setTimeout(() => bootEl.remove(), 600);
+  }
+}
+
+boot().catch((err: unknown) => {
+  console.error(err);
+  const bootEl = document.getElementById("boot");
+  if (bootEl) {
+    bootEl.classList.add("error");
+    const text = bootEl.querySelector(".boot-text");
+    if (text) text.textContent = `Could not start the world. ${err instanceof Error ? err.message : String(err)}`;
+  }
+});
