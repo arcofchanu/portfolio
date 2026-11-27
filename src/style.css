@@ -403,6 +403,226 @@ body.day .hud-notice {
 
 /* ----- arena scoreboard: crisp HTML anchored to the 3D board ------------- */
 
+/* Direction board: crisp English names over its arrows (the boards themselves carry kanji only). */
+.sign-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sign-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 7px 3px 6px;
+  border-left: 2px solid var(--red);
+  background: rgba(14, 14, 16, 0.72);
+  color: var(--bone);
+  font: 500 10px/1 var(--font-body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  will-change: transform;
+}
+
+.sign-label.show {
+  opacity: 1;
+}
+
+/* Direction board dialog: the district map and a row per section. */
+.dir-map-wrap {
+  border: 1px solid var(--stone-2);
+  background: var(--onyx);
+  padding: 8px;
+}
+
+.dir-map-wrap .district-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 340px;
+}
+
+.district-map .road {
+  fill: var(--stone);
+}
+
+.district-map .canal {
+  fill: #050506;
+  stroke: var(--stone-2);
+  stroke-width: 0.25;
+}
+
+.district-map .zone-rect {
+  fill: var(--charcoal);
+  stroke: var(--stone-2);
+  stroke-width: 0.3;
+  transition: fill var(--ease), stroke var(--ease);
+}
+
+.district-map .zone.go {
+  cursor: pointer;
+}
+
+.district-map .zone.go:hover .zone-rect {
+  fill: #241012;
+  stroke: var(--red);
+}
+
+.district-map .zone-kanji {
+  font-family: var(--font-jp);
+  font-weight: 500;
+  font-size: 4.2px;
+  fill: var(--red);
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.district-map .zone-name {
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 2.4px;
+  fill: var(--bone);
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+/* the section you are in */
+.district-map .zone-rect.current {
+  fill: #241012;
+  stroke: var(--red);
+}
+
+/* The minimap: bottom-right on desktop, top-right (under the notice line) on phones, where the action button owns the bottom. */
+.minimap {
+  position: absolute;
+  right: calc(16px + var(--safe-r));
+  bottom: calc(28px + var(--safe-b));
+  width: 172px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 6px 5px;
+  appearance: none;
+  border: 1px solid var(--stone-2);
+  border-radius: 0;
+  background: rgba(14, 14, 16, 0.72);
+  color: var(--steel);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color var(--ease);
+}
+
+.minimap:hover {
+  border-color: var(--steel);
+}
+
+.minimap:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+.minimap-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 9px/1 var(--font-body);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.minimap-caption .kanji {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--red);
+}
+
+.minimap .district-map {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.minimap .district-map .zone-kanji {
+  font-size: 6.5px;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .minimap {
+    top: calc(100px + var(--safe-t));
+    bottom: auto;
+    width: 118px;
+  }
+}
+
+.district-map .pond {
+  fill: #08080b;
+  stroke: var(--steel);
+  stroke-width: 0.25;
+}
+
+.district-map .board {
+  fill: var(--red);
+}
+
+.district-map .you circle {
+  fill: var(--bone);
+}
+
+.district-map .you line {
+  stroke: var(--bone);
+  stroke-width: 0.5;
+}
+
+.row.dir-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto auto;
+  grid-template-areas:
+    "k t way go"
+    "k d way go";
+  align-items: center;
+  column-gap: 12px;
+}
+
+.row.dir-row .dir-kanji {
+  grid-area: k;
+  font-size: 16px;
+  color: var(--red);
+  letter-spacing: 0;
+}
+
+.row.dir-row .t {
+  grid-area: t;
+}
+
+.row.dir-row .d {
+  grid-area: d;
+}
+
+.row.dir-row .dir-way {
+  grid-area: way;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--steel);
+  white-space: nowrap;
+}
+
+.row.dir-row .dir-go {
+  grid-area: go;
+}
+
+@media (max-width: 720px) {
+  .row.dir-row {
+    grid-template-columns: 30px 1fr auto;
+    grid-template-areas:
+      "k t go"
+      "k way go"
+      "k d go";
+  }
+}
+
 .board-label {
   position: absolute;
   left: 0;

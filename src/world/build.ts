@@ -24,16 +24,20 @@ import {
   POND,
   POND_SHALLOWS_ROCK,
   ROADS,
+  SIGNPOST,
+  SIGNPOST_ZONES,
   SLOTS,
   WORLD,
   ZONES,
   ZONE_BY_ID,
+  ZONE_ENTRY,
   pondOutline,
   type Building,
   type GroundKind,
   type Pt,
   type Rect,
   type WalkGrid,
+  type ZoneId,
 } from "./map";
 
 // ---------------------------------------------------------------------------
@@ -87,6 +91,8 @@ export type InteractKind =
   | { kind: "gong" }
   /** Arena brazier: stoked in the world, no dialog. */
   | { kind: "brazier"; index: number }
+  /** The direction board at the crossroads: a map, and the way to every section. */
+  | { kind: "directions" }
   /** One GSA category, flown as a banner along the arena's west side. */
   | { kind: "category"; index: number };
 
@@ -175,6 +181,8 @@ export interface WorldBuild {
   toolScreens: { index: number; state: "default" | "loading" | "image" }[];
   /** The operator's portrait on the dojo's holographic ID card (the default ronin until a picture loads). */
   holoPortrait: { state: "default" | "loading" | "image" };
+  /** The direction board's arrows: which section each points to, where its English label sits, and its pointing direction (unit, ground plane). */
+  signBoards: { zone: ZoneId; label: THREE.Vector3; dir: Pt }[];
   /** Animated props (katanas, scrolls). Not part of the static mirror; fx mirrors them per frame. */
   dynamic: THREE.Group;
   rigs: Rig[];
@@ -2398,6 +2406,98 @@ function buildCorridorProps(c: Ctx): void {
   neonSign(c, "封", 12.6, 2.8, 24.6, -Math.PI / 2, 0.8, 0.5);
 }
 
+/**
+ * One arrow-shaped plank of the direction board: a red edge, wood grain, the
+ * section's kanji at the tail and a red chevron at the tip. Kanji only (no
+ * Latin type in the 3D scene); the English names are crisp HTML labels.
+ */
+function signBoardTexture(kanji: string, tipLeft: boolean): THREE.CanvasTexture {
+  const W = 96;
+  const H = 24;
+  const [c, ctx] = makeCanvas(W, H);
+  // x of a point measured from the tail, mirrored when the tip is on the left
+  const X = (x: number): number => (tipLeft ? W - x : x);
+  const plank = (inset: number): void => {
+    ctx.beginPath();
+    ctx.moveTo(X(1 + inset), 2 + inset);
+    ctx.lineTo(X(80 - inset * 0.4), 2 + inset);
+    ctx.lineTo(X(94 - inset * 2), 12);
+    ctx.lineTo(X(80 - inset * 0.4), 22 - inset);
+    ctx.lineTo(X(1 + inset), 22 - inset);
+    ctx.closePath();
+    ctx.fill();
+  };
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = HEX.red;
+  plank(0);
+  ctx.fillStyle = HEX.charcoal;
+  plank(1);
+  ctx.fillStyle = HEX.stone2;
+  for (const y of [7, 12, 17]) ctx.fillRect(Math.min(X(6), X(74)), y, 68, 1);
+  ctx.font = "500 15px 'Noto Sans JP', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = HEX.bone;
+  ctx.fillText(kanji, X(kanji.length > 1 ? 24 : 18), 12.5);
+  // chevrons toward the tip
+  ctx.fillStyle = HEX.red;
+  for (const x0 of [64, 71]) {
+    for (let k = 0; k < 4; k++) {
+      ctx.fillRect(X(x0 + k) - (tipLeft ? 1 : 0), 8 + k, 1, 1);
+      ctx.fillRect(X(x0 + k) - (tipLeft ? 1 : 0), 16 - k, 1, 1);
+    }
+  }
+  const t = pixelTexture(c);
+  t.wrapS = THREE.ClampToEdgeWrapping;
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/**
+ * The direction board (道標) at the crossroads: a post with a capped top and
+ * one arrow plank per section, each turned to point at the section itself.
+ * Reading it (E) opens the Directions dialog.
+ */
+function buildSignpost(c: Ctx): void {
+  const { B, M } = c;
+  const p = SIGNPOST;
+  B.box(M.stone2, 0.5, 0.15, 0.5, p.x, 0, p.z);
+  B.box(M.onyx, 0.16, 2.95, 0.16, p.x, 0.15, p.z);
+  B.box(M.neon, 0.2, 0.05, 0.2, p.x, 2.82, p.z);
+  B.cone(M.charcoal, 0.34, 0.26, p.x, 3.1, p.z, 4, Math.PI / 4);
+  c.grid.blockBox(p.x, p.z, 2, 2);
+
+  const W = 1.1;
+  const H = 0.275;
+  SIGNPOST_ZONES.forEach((zone, i) => {
+    const to = ZONE_ENTRY[zone];
+    const dx = to.x - p.x;
+    const dz = to.z - p.z;
+    const len = Math.hypot(dx, dz);
+    const dir = { x: dx / len, z: dz / len };
+    const y = 2.55 - i * 0.29;
+    const g = new THREE.Group();
+    // Local +X points at the section.
+    g.rotation.y = Math.atan2(-dir.z, dir.x);
+    g.position.set(p.x + dir.x * (W / 2 + 0.06), y, p.z + dir.z * (W / 2 + 0.06));
+    for (const back of [false, true]) {
+      const tex = signBoardTexture(ZONE_BY_ID[zone].kanji, back);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, color: 0xc8c8c8 });
+      const face = new THREE.Mesh(UNIT_PLANE, mat);
+      face.scale.set(W, H, 1);
+      face.position.z = back ? -0.02 : 0.02;
+      if (back) face.rotation.y = Math.PI;
+      g.add(face);
+      c.disposables.push(tex, mat);
+    }
+    c.props.add(g);
+    c.out.signBoards.push({ zone, label: new THREE.Vector3(p.x + dir.x * 0.85, y, p.z + dir.z * 0.85), dir });
+  });
+
+  // Read from the dojo road, clear of the blocked cells around the post.
+  addInteractable(c, "signpost", "Read the direction board", { kind: "directions" }, p, [1.8, 3.1, 1.8], { x: p.x - 2, z: p.z + 2.2 }).focus = new THREE.Vector3(p.x, 1.9, p.z);
+}
+
 export function buildWorld(progress: Progress, grid: WalkGrid, dimmed: boolean): WorldBuild {
   const M = createMaterials();
   const props = new THREE.Group();
@@ -2431,6 +2531,7 @@ export function buildWorld(progress: Progress, grid: WalkGrid, dimmed: boolean):
     slotCounts: { blades: 0, shelves: 0, benches: 0 },
     toolScreens: [],
     holoPortrait: { state: "default" },
+    signBoards: [],
     dynamic: new THREE.Group(),
     rigs: [],
     cutStand: null,
@@ -2459,6 +2560,7 @@ export function buildWorld(progress: Progress, grid: WalkGrid, dimmed: boolean):
   buildSealed(c);
   buildLanterns(c, dimmed);
   buildCorridorProps(c);
+  buildSignpost(c);
 
   const merged = c.B.flush(props);
   for (const m of merged) disposables.push(m.geometry);

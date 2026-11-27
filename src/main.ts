@@ -16,8 +16,9 @@ import type { Progress } from "./types";
 import { daysSince, plural } from "./format";
 import { createHud } from "./ui/hud";
 import { createPanels } from "./ui/panels";
+import { createMinimap } from "./ui/minimap";
 import { createWelcome, type Welcome } from "./ui/welcome";
-import { LANDMARKS, zoneAt } from "./world/map";
+import { LANDMARKS, ZONE_BY_ID, ZONE_ENTRY, zoneAt } from "./world/map";
 import { PixelRenderer } from "./world/render";
 import { World } from "./world/scene";
 import type { InteractKind } from "./world/build";
@@ -140,6 +141,23 @@ async function boot(): Promise<void> {
       sfx.open(shown, unsealed(shown));
       frameBesideDialog();
     },
+    here: () => ({ x: world.position.x, z: world.position.z, yaw: world.yaw }),
+    routeLength: (zone) => {
+      const from = { x: world.position.x, z: world.position.z };
+      const path = world.grid.findPath(from, ZONE_ENTRY[zone]);
+      if (!path) return null;
+      let len = 0;
+      let prev = from;
+      for (const pt of path) {
+        len += Math.hypot(pt.x - prev.x, pt.z - prev.z);
+        prev = pt;
+      }
+      return len;
+    },
+    onTravel: (zone) => {
+      panels.close();
+      world.walkTo(ZONE_ENTRY[zone], null);
+    },
   });
   document.getElementById("panel")?.addEventListener("click", (e) => {
     if ((e.target as Element).closest("button, a")) sfx.tick();
@@ -203,6 +221,16 @@ async function boot(): Promise<void> {
   );
 
   world.setQuality(pixel.quality);
+  hud.setSignNames(world.build.signBoards.map((b) => ZONE_BY_ID[b.zone].name));
+  // The minimap opens the direction board's map (and its Walk there) from anywhere.
+  const minimap = createMinimap(document.getElementById("hud")!, () => {
+    world.unlock();
+    world.unfocus();
+    const shown = panels.open({ kind: "directions" });
+    world.setOpenItem(shown);
+    sfx.open(shown);
+    frameBesideDialog();
+  });
   hud.setQualityLabel(pixel.quality);
   hud.onIndex(() => {
     world.unlock();
@@ -285,14 +313,14 @@ async function boot(): Promise<void> {
     cam.rotation.set(0.1, sway, 0);
   };
 
-  // Debug aid: ?open=index|operator|scoreboard|blades|scrolls|forge|informant|cut|gate0..2|path0..4
+  // Debug aid: ?open=index|operator|scoreboard|blades|scrolls|forge|informant|cut|directions|gate0..2|path0..4
   const openParam = new URLSearchParams(location.search).get("open");
   if (openParam) {
     const gate = /^gate(\d)$/.exec(openParam);
     if (openParam === "index") panels.openIndex();
     else if (gate) panels.open({ kind: "gate", index: Number(gate[1]) });
     else if (/^path\d$/.test(openParam)) panels.open({ kind: "path", index: Number(openParam.slice(4)) });
-    else if (["operator", "scoreboard", "blades", "scrolls", "forge", "informant", "cut"].includes(openParam)) panels.open({ kind: openParam } as InteractKind);
+    else if (["operator", "scoreboard", "blades", "scrolls", "forge", "informant", "cut", "directions"].includes(openParam)) panels.open({ kind: openParam } as InteractKind);
   }
 
   const onResize = (): void => {
@@ -357,6 +385,18 @@ async function boot(): Promise<void> {
     const narrow = window.innerWidth < 720;
     const scale = Math.min(narrow ? 1.5 : 3, Math.max(0.28, (13 / Math.max(1, p.distance)) * lens)) * (narrow ? 0.75 : 1);
     hud.setBoardLabel(p.x, p.y, scale, visible);
+
+    if (!welcoming) minimap.update(world.position.x, world.position.z, world.yaw);
+
+    // English names over the direction board's arrows when you are near it (not from inside the dojo: its wall hides the board).
+    const boards = world.build.signBoards;
+    const signsOn = !welcoming && !panels.isOpen() && zoneAt(world.position.x, world.position.z)?.id !== "dojo";
+    for (let i = 0; i < boards.length; i++) {
+      const a = boards[i].label;
+      const q = world.project(a.x, a.y, a.z);
+      const show = signsOn && q.inFront && q.distance < 11 && q.x > -60 && q.x < window.innerWidth + 60 && q.y > -60 && q.y < window.innerHeight + 60;
+      hud.placeSignLabel(i, q.x, q.y, Math.min(1.15, Math.max(0.6, 5.5 / q.distance)), show);
+    }
 
     if (debug && Math.floor(t) !== Math.floor(t - dt)) {
       const c = world.camera.position;

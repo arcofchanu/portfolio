@@ -22,6 +22,9 @@ export interface Hud {
   showHint(text: string | null, ms?: number): void;
   setBoardData(gsa: Gsa): void;
   setBoardLabel(x: number, y: number, scale: number, visible: boolean): void;
+  /** Crisp English names over the direction board's arrows, in board order. */
+  setSignNames(names: string[]): void;
+  placeSignLabel(i: number, x: number, y: number, scale: number, visible: boolean): void;
   onAction(cb: () => void): void;
   onIndex(cb: () => void): void;
   onSound(cb: () => void): void;
@@ -64,6 +67,8 @@ export function createHud(progress: Progress, opts: { touch: boolean }): Hud {
   const hint = byId<HTMLDivElement>("hint");
   const board = byId<HTMLDivElement>("board-label");
   const stick = byId<HTMLDivElement>("stick");
+  const signs = byId<HTMLDivElement>("sign-labels");
+  let signLabels: HTMLSpanElement[] = [];
   const knob = stick.querySelector<HTMLDivElement>(".stick-knob")!;
 
   handle.textContent = progress.operator.handle || "—";
@@ -212,6 +217,21 @@ export function createHud(progress: Progress, opts: { touch: boolean }): Hud {
       }
       board.classList.add("show");
       board.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+    },
+    setSignNames(names) {
+      signLabels = names.map((name) => {
+        const s = document.createElement("span");
+        s.className = "sign-label";
+        s.textContent = name;
+        return s;
+      });
+      signs.replaceChildren(...signLabels);
+    },
+    placeSignLabel(i, x, y, scale, visible) {
+      const s = signLabels[i];
+      if (!s) return;
+      s.classList.toggle("show", visible);
+      if (visible) s.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     },
     onAction(cb) {
       actionCb = cb;

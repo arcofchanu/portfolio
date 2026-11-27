@@ -20,6 +20,8 @@ import { defaultToolImageUrl } from "../toolImage";
 import { setPortrait } from "../portrait";
 import type { Progress, Goal, Win } from "../types";
 import type { InteractKind } from "../world/build";
+import { SIGNPOST, SIGNPOST_ZONES, ZONE_BY_ID, ZONE_ENTRY, zoneAt, type Pt, type ZoneId } from "../world/map";
+import { districtMap } from "./districtMap";
 import { renderMarkdown } from "./markdown";
 
 export interface Panels {
@@ -36,6 +38,12 @@ interface PanelOptions {
   onClose?: () => void;
   /** Previous / next inside an item dialog. */
   onNavigate?: (action: InteractKind) => void;
+  /** Where the player stands and looks (the direction board's map and bearings). */
+  here?: () => { x: number; z: number; yaw: number };
+  /** Walking distance in metres to a section's entrance, or null if there is no way there. */
+  routeLength?: (zone: ZoneId) => number | null;
+  /** "Walk there" on the direction board. */
+  onTravel?: (zone: ZoneId) => void;
 }
 
 type ItemKind = "blades" | "scrolls" | "forge";
@@ -632,6 +640,59 @@ function gateDetail(goal: Goal | undefined, index: number): HTMLElement[] {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+//  Direction board: a map of the district and the way to every section
+// ---------------------------------------------------------------------------
+
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
+/** Eight-point compass bearing from one ground point to another (north is -z). */
+function bearing(from: Pt, to: Pt): string {
+  const a = Math.atan2(to.x - from.x, -(to.z - from.z));
+  return COMPASS[(Math.round(a / (Math.PI / 4)) + 8) % 8];
+}
+
+/** What waits in a section, from the content folder. */
+function sectionNote(zone: ZoneId, p: Progress): string {
+  switch (zone) {
+    case "dojo":
+      return "Operator card, the path, the cutting stand";
+    case "arena":
+      return `Rank ${p.gsa.rank === null ? DASH : `#${p.gsa.rank}`} · ${p.gsa.totalBreaks === null ? DASH : p.gsa.totalBreaks} breaks`;
+    case "shrine":
+      return plural(p.wins.length, "blade");
+    case "archive":
+      return plural(p.writeups.length, "scroll");
+    case "forge":
+      return plural(p.tools.length, "tool");
+    case "sealed":
+      return p.goals.length ? `${p.goals.filter((g) => g.done).length} of ${p.goals.length} gates unsealed` : "No goals written yet";
+    default:
+      return "Koi pond, the informant, the cat";
+  }
+}
+
+function directionsDialog(p: Progress, opts: PanelOptions): HTMLElement[] {
+  const here = opts.here?.() ?? null;
+  const from: Pt = here ?? SIGNPOST;
+  const m = districtMap({ names: true, travel: opts.onTravel });
+  if (here) {
+    m.setHere(here.x, here.z, here.yaw);
+    m.setCurrent(zoneAt(here.x, here.z)?.id ?? null);
+  }
+  const map = el("div", "dir-map-wrap", m.svg);
+  const rows = el("ul", "rows dir-rows");
+  for (const zone of SIGNPOST_ZONES) {
+    const z = ZONE_BY_ID[zone];
+    const len = opts.routeLength ? opts.routeLength(zone) : null;
+    const way = `${bearing(from, ZONE_ENTRY[zone])} · ${len === null ? DASH : `${Math.max(1, Math.round(len))} m`}`;
+    const row = el("li", "row dir-row", el("span", "kanji dir-kanji", z.kanji), el("span", "t", z.name), el("span", "dir-way", way), el("span", "d", sectionNote(zone, p)));
+    if (opts.onTravel && len !== null) row.append(button("Walk there", "btn-ghost dir-go", () => opts.onTravel?.(zone)));
+    rows.append(row);
+  }
+  return [map, rows, el("p", "hint", "Click a section on the map, or Walk there, and you will walk to it. Move to stop.")];
+}
+
 function informantLines(p: Progress): string[] {
   const lines: string[] = [];
   const days = daysSince(p.lastActive);
@@ -832,6 +893,9 @@ export function createPanels(progress: Progress, opts: PanelOptions): Panels {
           break;
         case "category":
           show("旗", "Arena banners", categoryDialog(progress, action.index, opts.onNavigate));
+          break;
+        case "directions":
+          show("道標", "Direction board", directionsDialog(progress, opts));
           break;
       }
       return action;

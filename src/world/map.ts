@@ -156,6 +156,23 @@ export function pointInPolygon(poly: readonly Pt[], x: number, z: number): boole
   return inside;
 }
 
+/** The direction board (道標) at the crossroads: on your right as you leave the dojo. */
+export const SIGNPOST: Pt = { x: 3.4, z: 9.4 };
+
+/** The sections on the direction board, top board first. */
+export const SIGNPOST_ZONES: ZoneId[] = ["arena", "shrine", "archive", "forge", "sealed", "dojo"];
+
+/** Where "Walk there" takes you in each section: just inside it, on the way in. */
+export const ZONE_ENTRY: Record<ZoneId, Pt> = {
+  dojo: { x: 0, z: 17.5 },
+  crossroads: { x: 0, z: 7 },
+  arena: { x: 0, z: -21 },
+  shrine: { x: -23, z: 0 },
+  archive: { x: 23, z: 0 },
+  forge: { x: -25, z: 21 },
+  sealed: { x: 25, z: 21 },
+};
+
 export const LANDMARKS = {
   // Set back from the pond so a path runs between the tree and the water.
   sakura: { x: -6.5, z: -5.5 },

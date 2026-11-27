@@ -876,6 +876,8 @@ export class Sfx {
         return this.rustle();
       case "category":
         return this.flap();
+      case "directions":
+        return this.signpost();
       default:
         // The cut, the gong and the braziers make their own sounds.
         return;
@@ -947,6 +949,16 @@ export class Sfx {
   private informant(): void {
     if (!this.ready("informant")) return;
     this.chime([392, 587.33], 0.045);
+  }
+
+  /** Rapping the direction board: two wooden knocks, then a small chime. */
+  private signpost(): void {
+    if (!this.ready("signpost")) return;
+    [0, 0.09].forEach((at, i) => {
+      this.tone({ at, freq: 240 - i * 40, to: 160 - i * 30, type: "triangle", gain: 0.12 - i * 0.03, decay: 0.07, send: 0.15 });
+      this.hiss({ at, filter: "bandpass", freq: 1300, q: 1.5, gain: 0.05, decay: 0.03 });
+    });
+    this.chime([523.25, 783.99], 0.04, 0.16);
   }
 
   /** A banner snapping in the wind. */

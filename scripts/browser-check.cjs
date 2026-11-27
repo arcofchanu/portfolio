@@ -790,6 +790,75 @@ const PHONE = { width: 390, height: 844, hasTouch: true, isMobile: true, deviceS
     }
 
     {
+      // Direction board at the crossroads: an arrow per section, English labels when near, E opens the
+      // Directions dialog (map, a row per section with bearing and walking distance), Walk there takes you in.
+      const { page, errors } = await openPage(browser, "at=1.4,11.6,2.4");
+      const r0 = await waitFor(page, (s) => s.prompt.includes("direction board"), 5000);
+      await sleep(400);
+      const board = await page.evaluate(() => ({
+        zones: window.__ronin.world.build.signBoards.map((b) => b.zone).join(","),
+        labels: document.querySelectorAll("#sign-labels .sign-label.show").length,
+        names: [...document.querySelectorAll("#sign-labels .sign-label")].map((e) => e.textContent).join(","),
+      }));
+      await page.screenshot({ path: path.join(SHOTS, "signpost.png") });
+      await page.keyboard.press("KeyE");
+      const opened = await waitFor(page, (s) => s.panelOpen && s.panelTitle === "Direction board", 4000);
+      const dlg = await page.evaluate(() => ({
+        rows: document.querySelectorAll("#panel .dir-row").length,
+        ways: [...document.querySelectorAll("#panel .dir-way")].map((e) => e.textContent),
+        map: !!document.querySelector("#panel svg.district-map"),
+        zonesOnMap: document.querySelectorAll("#panel svg.district-map .zone").length,
+        names: [...document.querySelectorAll("#panel svg.district-map .zone-name")].map((e) => e.textContent).join(" "),
+        go: document.querySelectorAll("#panel .dir-go").length,
+      }));
+      await page.screenshot({ path: path.join(SHOTS, "directions.png") });
+      await page.evaluate(() => {
+        const row = [...document.querySelectorAll("#panel .dir-row")].find((r) => r.querySelector(".t").textContent === "Dojo");
+        row.querySelector(".dir-go").click();
+      });
+      const arrived = await pollUntil(
+        () => page.evaluate(() => ({ x: window.__ronin.world.position.x, z: window.__ronin.world.position.z, panel: !document.getElementById("panel").hidden })),
+        (v) => v.z > 15 && Math.abs(v.x) < 4 && !v.panel,
+        25000,
+        250,
+      );
+      // The minimap follows you into the dojo, and clicking it opens the full map from there.
+      const mini = await pollUntil(
+        () =>
+          page.evaluate(() => {
+            const you = document.querySelector(".minimap .you")?.getAttribute("transform") ?? "";
+            const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(you);
+            const cur = document.querySelector(".minimap .zone-rect.current");
+            return { x: m ? Number(m[1]) : NaN, z: m ? Number(m[2]) : NaN, current: cur?.parentElement?.querySelector("title")?.textContent ?? "" };
+          }),
+        (v) => v.z > 15 && v.current === "Dojo",
+        4000,
+      );
+      await page.click(".minimap");
+      const fromMini = await waitFor(page, (s) => s.panelOpen && s.panelTitle === "Direction board", 4000);
+      record(
+        "direction board: an arrow per section with English labels; E opens a map (English names) and the way to each; Walk there takes you in; the minimap follows and opens the map",
+        r0.ok &&
+          board.zones === "arena,shrine,archive,forge,sealed,dojo" &&
+          board.names === "Arena Gate,Shrine of Blades,Scroll Archive,Forge,Sealed Districts,Dojo" &&
+          board.labels >= 3 &&
+          opened.ok &&
+          dlg.rows === 6 &&
+          dlg.ways.every((w) => /^(N|NE|E|SE|S|SW|W|NW) · \d+ m$/.test(w)) &&
+          dlg.map &&
+          dlg.zonesOnMap === 7 &&
+          ["Arena Gate", "Shrine of", "Blades", "Scroll", "Archive", "Forge", "Sealed", "Districts", "Dojo", "Crossroads"].every((n) => dlg.names.includes(n)) &&
+          dlg.go === 6 &&
+          arrived.ok &&
+          mini.ok &&
+          fromMini.ok &&
+          errors.length === 0,
+        JSON.stringify({ board, dlg, arrived: arrived.v, mini: mini.v, fromMini: fromMini.ok, errors: errors.slice(0, 2) }),
+      );
+      await page.close();
+    }
+
+    {
       // Welcome screen: opens dormant (?gate=1 forces it), the first key starts the sound and lights the card
       // (intro sounds and theme music), the next enters with the entrance sound; the world never moves.
       const { page, errors } = await openPage(browser, `at=0,20,${NORTH}&welcome=1&gate=1`);
