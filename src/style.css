@@ -495,7 +495,7 @@ body.day .hud-notice {
   stroke: var(--red);
 }
 
-/* The minimap: bottom-right on desktop, top-right (under the notice line) on phones, where the action button owns the bottom. */
+/* The minimap: bottom-right; on touch screens it sits level with the joystick (which is bottom-left). */
 .minimap {
   position: absolute;
   right: calc(16px + var(--safe-r));
@@ -549,11 +549,20 @@ body.day .hud-notice {
   font-size: 6.5px;
 }
 
-@media (max-width: 720px), (pointer: coarse) {
-  .minimap {
-    top: calc(100px + var(--safe-t));
-    bottom: auto;
-    width: 118px;
+/* Touch: joystick bottom-left, minimap bottom-right, level with each other. */
+body.touch .minimap {
+  bottom: calc(30px + var(--safe-b));
+  width: 124px;
+}
+
+/* Too narrow for the action button to fit between them (phones held upright): lift it and the hints above that row. */
+@media (max-width: 580px) {
+  body.touch .hud-bottom {
+    bottom: calc(172px + var(--safe-b));
+  }
+
+  body.touch .hint-line {
+    bottom: calc(232px + var(--safe-b));
   }
 }
 

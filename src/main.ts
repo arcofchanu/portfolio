@@ -101,6 +101,8 @@ async function boot(): Promise<void> {
   const sfx = new Sfx();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const touch = isTouchDevice();
+  // Touch layout (joystick, action button, minimap at the bottom) keys off the same test as the joystick.
+  document.body.classList.toggle("touch", touch);
   const inactiveDays = daysSince(data.lastActive);
   const dimmed = inactiveDays === null || inactiveDays > INACTIVE_DAYS;
 
