@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0E0E10" />
+    <meta name="description" content="RONIN//WORLD: a pixelated district that tracks red-team progress." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 fill=%22%230E0E10%22/%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%23E10600%22/%3E%3C/svg%3E" />
+    <title>RONIN//WORLD</title>
+    <script type="module" crossorigin src="./assets/index-DgQGiouh.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-jk78DoGd.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-BX8yLQWM.css">
+  </head>
+  <body>
+    <canvas id="world" aria-label="Pixelated 3D district. Use WASD or arrow keys to walk, E to interact, or tap the ground."></canvas>
+
+    <div id="hud">
+      <div class="hud-tl">
+        <span id="hud-handle" class="hud-handle"></span>
+        <span id="hud-title" class="hud-title"></span>
+        <span id="hud-notice" class="hud-notice" hidden></span>
+      </div>
+      <div class="hud-tr">
+        <span id="hud-clock" class="hud-clock" aria-label="Time in Asia/Kolkata"></span>
+        <button id="btn-sky" class="btn-ghost btn-sky" type="button" data-mode="auto" title="Time of day (N)" aria-label="Time of day: Auto">Auto</button>
+        <button id="btn-sound" class="btn-ghost btn-sound" type="button" aria-pressed="true" title="Sound (M)">Sound</button>
+        <button id="btn-index" class="btn-ghost" type="button">Index</button>
+      </div>
+      <div id="toast" class="toast" aria-live="polite">
+        <span id="toast-kanji" class="toast-kanji"></span>
+        <span id="toast-name" class="toast-name"></span>
+      </div>
+      <div class="hud-bottom">
+        <div id="prompt" class="prompt" aria-live="polite"></div>
+        <button id="btn-action" class="btn-action" type="button" hidden></button>
+      </div>
+      <div id="crosshair" class="crosshair" aria-hidden="true"></div>
+      <div id="board-label" class="board-label" aria-hidden="true"></div>
+      <div id="hint" class="hint-line" aria-live="polite"></div>
+      <div id="stick" class="stick" aria-hidden="true"><div class="stick-knob"></div></div>
+      <div id="quality" class="quality" aria-hidden="true"></div>
+    </div>
+
+    <aside id="panel" class="panel" role="dialog" aria-modal="false" aria-labelledby="panel-title" tabindex="-1" hidden>
+      <header class="panel-head">
+        <div class="panel-heading">
+          <span id="panel-kanji" class="kanji"></span>
+          <h2 id="panel-title" class="panel-title"></h2>
+        </div>
+        <button id="panel-close" class="btn-ghost btn-close" type="button" aria-label="Close panel">Esc</button>
+      </header>
+      <div id="panel-body" class="panel-body"></div>
+    </aside>
+
+    <div id="boot" class="boot" aria-live="polite">
+      <span class="boot-mark"></span>
+      <span class="boot-text">RONIN//WORLD</span>
+    </div>
+
+  </body>
+</html>
