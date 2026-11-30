@@ -17,6 +17,7 @@ import { daysSince, plural } from "./format";
 import { createHud } from "./ui/hud";
 import { createPanels } from "./ui/panels";
 import { createMinimap } from "./ui/minimap";
+import { createPortfolio } from "./ui/portfolio";
 import { createWelcome, type Welcome } from "./ui/welcome";
 import { LANDMARKS, ZONE_BY_ID, ZONE_ENTRY, zoneAt } from "./world/map";
 import { PixelRenderer } from "./world/render";
@@ -266,10 +267,34 @@ async function boot(): Promise<void> {
   };
   hud.onSky(cycleSky);
 
+  const portfolio = createPortfolio(data);
+  const btnMode = document.getElementById("btn-mode") as HTMLButtonElement;
+  const ICON_GRID = `<svg class="btn-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect class="mode-grid" x="3" y="3" width="6" height="6" rx="1"/><rect class="mode-grid" x="11" y="3" width="6" height="6" rx="1"/><rect class="mode-grid" x="3" y="11" width="6" height="6" rx="1"/><rect class="mode-grid" x="11" y="11" width="6" height="6" rx="1"/></svg>`;
+  const ICON_CUBE = `<svg class="btn-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 L18 6.5 V13.5 L10 18 L2 13.5 V6.5 Z"/><path d="M10 18 V11"/><path d="M18 6.5 L10 11 L2 6.5"/></svg>`;
+  const toggleMode = (): void => {
+    if (welcome?.isOpen()) return;
+    if (portfolio.isOpen()) {
+      portfolio.hide();
+      btnMode.innerHTML = ICON_GRID;
+      btnMode.setAttribute("aria-label", "Portfolio view");
+      sfx.unmuteWorld();
+    } else {
+      panels.close();
+      world.unlock();
+      portfolio.show();
+      btnMode.innerHTML = ICON_CUBE;
+      btnMode.setAttribute("aria-label", "World view");
+      sfx.muteWorld();
+      sfx.tick();
+    }
+  };
+  btnMode.addEventListener("click", toggleMode);
+
   window.addEventListener("keydown", (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === "KeyM") toggleSound();
     else if (e.code === "KeyN") cycleSky();
+    else if (e.code === "KeyV") toggleMode();
   });
   hud.onAction(() => world.interact());
   hud.onStick((x, y) => world.setStick(x, y));
@@ -297,6 +322,7 @@ async function boot(): Promise<void> {
       onEnter: () => {
         sfx.stopTheme();
         sfx.enter();
+        sfx.startAmbient();
         showControlsHint();
         // Name the zone you stand in once the cut has cleared.
         window.setTimeout(() => {
@@ -367,8 +393,11 @@ async function boot(): Promise<void> {
     pixel.render(world.scene, world.camera, dtMs, now);
     const daylight = world.fx.daylight;
     // Behind the welcome screen you hear the crossroads, where the camera is.
-    const ear = welcoming ? world.camera.position : world.position;
-    sfx.update(ear.x, ear.z, welcoming ? Math.PI + world.camera.rotation.y : world.yaw, dt, daylight, world.fx.cat.root.position);
+    // In portfolio mode, skip world SFX (ambient beds, one-shots) — only the music plays.
+    if (!portfolio.isOpen()) {
+      const ear = welcoming ? world.camera.position : world.position;
+      sfx.update(ear.x, ear.z, welcoming ? Math.PI + world.camera.rotation.y : world.yaw, dt, daylight, world.fx.cat.root.position);
+    }
     if (daylight > 0.5 !== isDay) {
       isDay = daylight > 0.5;
       document.body.classList.toggle("day", isDay);

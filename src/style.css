@@ -167,21 +167,34 @@ body {
   border-color: var(--red);
 }
 
-/* Sound toggle: a red square when on, an empty steel one when muted. */
+/* SVG icon in ghost buttons */
+.btn-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Sound toggle — SVG waves fade when muted */
 .btn-sound::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  background: var(--red);
+  display: none;
+}
+
+.btn-sound .sound-wave {
+  transition: opacity 300ms ease;
 }
 
 .btn-sound[aria-pressed="false"] {
   color: var(--steel);
 }
 
-.btn-sound[aria-pressed="false"]::before {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--steel);
+.btn-sound[aria-pressed="false"] .sound-wave {
+  opacity: 0;
+}
+
+/* Mode toggle grid → cube swap */
+.btn-mode::before {
+  display: none;
 }
 
 /* Time of day: the red sun, a bone crescent, or half a sun for following the clock. */
@@ -2880,5 +2893,1191 @@ body.welcome-open #hud {
 
   .welcome.awake .welcome-gate {
     display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Portfolio mode — a whole different universe
+   --------------------------------------------------------------------------- */
+
+/* ----- toggle button ----------------------------------------------------- */
+
+body.portfolio-mode .btn-mode {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+body.welcome-open .btn-mode {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ----- mode transition: world side --------------------------------------- */
+
+#world {
+  transition:
+    transform 1s cubic-bezier(0.4, 0, 0.1, 1) 100ms,
+    filter 1s cubic-bezier(0.4, 0, 0.1, 1) 100ms;
+}
+
+body.portfolio-mode #world {
+  transform: scale(1.04);
+  filter: blur(18px) brightness(0.12);
+  pointer-events: none;
+  transition:
+    transform 1.1s cubic-bezier(0.4, 0, 0.1, 1),
+    filter 1.1s cubic-bezier(0.4, 0, 0.1, 1);
+}
+
+/* hide HUD overlays in portfolio mode */
+body.portfolio-mode .hud-tl,
+body.portfolio-mode .toast,
+body.portfolio-mode .hud-bottom,
+body.portfolio-mode .crosshair,
+body.portfolio-mode .board-label,
+body.portfolio-mode .sign-labels,
+body.portfolio-mode .hint-line,
+body.portfolio-mode .stick,
+body.portfolio-mode .quality,
+body.portfolio-mode .minimap,
+body.portfolio-mode .hud-clock,
+body.portfolio-mode .btn-sky,
+body.portfolio-mode .btn-sound,
+body.portfolio-mode #btn-index {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 500ms cubic-bezier(0.4, 0, 0.1, 1) !important;
+}
+
+body:not(.portfolio-mode) .hud-tl,
+body:not(.portfolio-mode) .toast,
+body:not(.portfolio-mode) .hud-bottom,
+body:not(.portfolio-mode) .crosshair,
+body:not(.portfolio-mode) .board-label,
+body:not(.portfolio-mode) .sign-labels,
+body:not(.portfolio-mode) .hint-line,
+body:not(.portfolio-mode) .quality,
+body:not(.portfolio-mode) .hud-clock,
+body:not(.portfolio-mode) .btn-sky,
+body:not(.portfolio-mode) .btn-sound,
+body:not(.portfolio-mode) #btn-index {
+  transition: opacity 600ms cubic-bezier(0.16, 1, 0.3, 1) 400ms !important;
+}
+
+body.portfolio-mode .hud-tr {
+  z-index: 30;
+}
+
+/* ----- mode transition: portfolio side ----------------------------------- */
+
+.portfolio {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px) scale(0.99);
+  transition:
+    opacity 600ms cubic-bezier(0.4, 0, 0.1, 1),
+    transform 600ms cubic-bezier(0.4, 0, 0.1, 1);
+}
+
+body.portfolio-mode .portfolio {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  cursor: crosshair;
+  transition:
+    opacity 900ms cubic-bezier(0.16, 1, 0.3, 1) 150ms,
+    transform 900ms cubic-bezier(0.16, 1, 0.3, 1) 150ms;
+}
+
+/* red sweep line during transition */
+.portfolio::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--red);
+  box-shadow: 0 0 24px 2px var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+body.portfolio-mode .portfolio::after {
+  animation: pf-sweep 650ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+@keyframes pf-sweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+/* ----- background: RONIN kanji rain + scanlines ------------------------- */
+
+.pf-bg {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  background: #090910;
+}
+
+.pf-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity 1.4s cubic-bezier(0.16, 1, 0.3, 1) 200ms;
+}
+
+body.portfolio-mode .pf-canvas {
+  opacity: 1;
+}
+
+/* CRT scanlines over the rain */
+.pf-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 2px,
+    rgba(0, 0, 0, 0.12) 2px 3px
+  );
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 1.6s cubic-bezier(0.16, 1, 0.3, 1) 600ms;
+}
+
+body.portfolio-mode .pf-bg::after {
+  opacity: 1;
+}
+
+/* Vignette overlay — darkens edges so content reads cleanly */
+.pf-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse 70% 60% at 50% 40%,
+    transparent 20%,
+    rgba(9, 9, 16, 0.55) 70%,
+    rgba(9, 9, 16, 0.92)
+  );
+  pointer-events: none;
+}
+
+/* ----- scroll progress bar ----------------------------------------------- */
+
+.pf-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms ease 600ms;
+}
+
+body.portfolio-mode .pf-progress {
+  opacity: 1;
+}
+
+.pf-progress-fill {
+  height: 100%;
+  background: var(--red);
+  box-shadow: 0 0 8px var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
+}
+
+/* ----- scroll container -------------------------------------------------- */
+
+.pf-scroll {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stone-2) transparent;
+}
+
+.pf-container {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 90px 36px 80px;
+}
+
+/* ----- scroll-reveal base ------------------------------------------------ */
+
+.pf-reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 800ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 800ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--d, 0) * 80ms);
+}
+
+.pf-reveal.visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* ----- hero -------------------------------------------------------------- */
+
+.pf-hero {
+  min-height: calc(100dvh - 90px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding-bottom: 60px;
+  position: relative;
+}
+
+/* hero side-by-side: text left, hologram right */
+.pf-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+
+.pf-hero-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---- holographic portrait (right side of hero) ---- */
+.pf-holo {
+  position: relative;
+  flex: none;
+  width: 200px;
+  height: 280px;
+  opacity: 0;
+}
+
+body.portfolio-mode .pf-holo {
+  animation: pf-fade-up 900ms 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pf-holo-frame {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 10px;
+  height: 200px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #000;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(ellipse 50% 52% at 50% 46%, #000 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 52% at 50% 46%, #000 62%, transparent 100%);
+  animation:
+    holo-float 5s ease-in-out infinite,
+    holo-flicker 6.5s linear infinite;
+}
+
+.pf-holo-img {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+  filter: grayscale(1) contrast(1.25) brightness(1.1);
+}
+
+.pf-holo-img.is-default {
+  image-rendering: pixelated;
+}
+
+/* Glitch ghost copy */
+.pf-holo-ghost {
+  z-index: 1;
+  opacity: 0;
+  animation: holo-glitch 4.8s steps(1, end) infinite;
+}
+
+/* Red tint overlay */
+.pf-holo-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #ff1e0a;
+  mix-blend-mode: multiply;
+}
+
+/* Scanlines crawling down */
+.pf-holo-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.62) 2px 3px);
+  animation: holo-scan 1.6s linear infinite;
+}
+
+/* Sweep band */
+.pf-holo-sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -20%;
+  height: 40%;
+  z-index: 4;
+  background: linear-gradient(to bottom, transparent 30%, rgba(225, 6, 0, 0.12) 50%, transparent 70%);
+  animation: holo-sweep-move 3.5s ease-in-out infinite;
+}
+
+@keyframes holo-sweep-move {
+  0%, 100% { transform: translateY(-50%); }
+  50% { transform: translateY(300%); }
+}
+
+/* Projector base */
+.pf-holo-base {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60px;
+  height: 10px;
+  background: var(--charcoal);
+  border: 1px solid var(--stone-2);
+  box-shadow: 0 -4px 20px rgba(225, 6, 0, 0.15);
+}
+
+.pf-holo-base::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 10px;
+  width: 2px;
+  height: 60px;
+  background: linear-gradient(to top, rgba(225, 6, 0, 0.2), transparent);
+}
+
+.pf-label {
+  font: 500 11px/1 var(--font-body);
+  letter-spacing: 0.36em;
+  text-transform: uppercase;
+  color: var(--red);
+  opacity: 0;
+}
+
+body.portfolio-mode .pf-label {
+  animation: pf-fade-up 600ms 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pf-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(44px, 8vw, 88px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: var(--bone);
+  overflow: hidden;
+}
+
+.pf-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.4em);
+  filter: blur(8px);
+}
+
+body.portfolio-mode .pf-word {
+  animation: pf-word-in 800ms calc(400ms + var(--w, 0) * 80ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pf-word-in {
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+.pf-rule {
+  width: 0;
+  height: 2px;
+  background: var(--red);
+  box-shadow: 0 0 12px var(--red);
+}
+
+body.portfolio-mode .pf-rule {
+  animation: pf-rule-draw 900ms 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pf-rule-draw {
+  to {
+    width: min(220px, 40%);
+  }
+}
+
+.pf-role {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--bone);
+  opacity: 0;
+}
+
+body.portfolio-mode .pf-role {
+  animation: pf-fade-up 600ms 850ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pf-focus {
+  margin: 0;
+  font-size: 15px;
+  color: var(--steel);
+  opacity: 0;
+}
+
+body.portfolio-mode .pf-focus {
+  animation: pf-fade-up 600ms 950ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes pf-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* hero meta line (since + last active) */
+.pf-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 4px;
+  opacity: 0;
+}
+
+body.portfolio-mode .pf-hero-meta {
+  animation: pf-fade-up 600ms 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pf-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 13px/1.4 var(--font-body);
+  color: var(--steel);
+}
+
+.pf-meta-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--red);
+  flex-shrink: 0;
+}
+
+/* hero links as bordered buttons */
+.pf-hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  opacity: 0;
+}
+
+body.portfolio-mode .pf-hero-links {
+  animation: pf-fade-up 600ms 1050ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  font: 500 13px/1 var(--font-body);
+  letter-spacing: 0.03em;
+  color: var(--bone);
+  text-decoration: none;
+  border: 1px solid var(--stone-2);
+  background: rgba(14, 14, 16, 0.5);
+  transition: border-color 300ms ease, background 300ms ease, box-shadow 300ms ease, transform 300ms ease;
+}
+
+.pf-btn:hover {
+  border-color: var(--red);
+  background: rgba(225, 6, 0, 0.08);
+  box-shadow: 0 0 16px rgba(225, 6, 0, 0.15);
+  transform: translateY(-1px);
+  color: #fff;
+}
+
+/* platform chips */
+.pf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  opacity: 0;
+}
+
+body.portfolio-mode .pf-hero .pf-chips {
+  animation: pf-fade-up 600ms 1150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pf-chips-sm {
+  margin-top: 10px;
+  opacity: 1;
+}
+
+.pf-chip {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--steel);
+  border: 1px solid rgba(138, 143, 152, 0.2);
+  padding: 4px 12px;
+  transition: border-color 250ms ease, color 250ms ease;
+}
+
+.pf-chip:hover {
+  border-color: var(--steel);
+  color: var(--bone);
+}
+
+/* scroll cue at hero bottom */
+.pf-scroll-cue {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+}
+
+body.portfolio-mode .pf-scroll-cue {
+  animation: pf-fade-up 600ms 1600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pf-scroll-text {
+  font: 500 10px/1 var(--font-body);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--steel);
+}
+
+.pf-scroll-arrow {
+  width: 12px;
+  height: 12px;
+  border-right: 1px solid var(--steel);
+  border-bottom: 1px solid var(--steel);
+  transform: rotate(45deg);
+  animation: pf-bounce 1.8s ease-in-out infinite;
+}
+
+@keyframes pf-bounce {
+  0%, 100% {
+    transform: rotate(45deg) translate(0, 0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: rotate(45deg) translate(3px, 3px);
+    opacity: 1;
+  }
+}
+
+/* ----- at-a-glance strip ------------------------------------------------- */
+
+.pf-glance {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px 40px;
+  padding: 36px 0 20px;
+  border-bottom: 1px solid var(--stone-2);
+  margin-bottom: 8px;
+}
+
+.pf-glance-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 56px;
+}
+
+.pf-glance-num {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--bone);
+}
+
+.pf-glance-label {
+  font: 400 11px/1 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--steel);
+}
+
+/* ----- sections ---------------------------------------------------------- */
+
+.pf-section {
+  padding: 56px 0;
+}
+
+.pf-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.pf-section-label {
+  font: 500 10px/1 var(--font-body);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--red);
+}
+
+.pf-section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 28px;
+  letter-spacing: -0.01em;
+  color: var(--bone);
+}
+
+.pf-count {
+  margin-left: auto;
+  font: 500 12px/1 var(--font-body);
+  color: var(--steel);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- stat cards (glass) ------------------------------------------------ */
+
+.pf-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.pf-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 20px;
+  background: rgba(26, 26, 29, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-left: 2px solid var(--red);
+  transition: border-color 300ms ease, background 300ms ease, box-shadow 300ms ease, transform 300ms ease;
+}
+
+.pf-stat:hover {
+  background: rgba(225, 6, 0, 0.06);
+  border-color: var(--red);
+  box-shadow: 0 4px 24px rgba(225, 6, 0, 0.1);
+  transform: translateY(-2px);
+}
+
+.pf-stat-label {
+  font: 500 10px/1 var(--font-body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--steel);
+}
+
+.pf-stat-num {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 34px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--bone);
+}
+
+.pf-stat-num.dash {
+  color: var(--steel);
+}
+
+.pf-stat-note {
+  font: 400 11px/1.3 var(--font-body);
+  color: var(--steel);
+  margin-top: 4px;
+  opacity: 0.7;
+}
+
+/* category breakdown bars */
+.pf-breakdown {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pf-bar-row {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.pf-bar-row:first-child {
+  border-top: 0;
+}
+
+.pf-bar-name {
+  font-size: 13px;
+  color: var(--steel);
+}
+
+.pf-bar-track {
+  position: relative;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.pf-bar-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  box-shadow: 0 0 10px rgba(225, 6, 0, 0.5);
+  border-radius: 3px;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pf-bar-fill.go {
+  transform: scaleX(var(--w, 0));
+}
+
+.pf-bar-num {
+  min-width: 2ch;
+  text-align: right;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--bone);
+}
+
+/* ----- glass cards ------------------------------------------------------- */
+
+.pf-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.pf-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pf-card {
+  position: relative;
+  padding: 20px 22px;
+  background: rgba(26, 26, 29, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: border-color 300ms ease, background 300ms ease, box-shadow 300ms ease, transform 300ms ease;
+}
+
+.pf-card:hover {
+  border-color: rgba(225, 6, 0, 0.3);
+  background: rgba(26, 26, 29, 0.7);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(225, 6, 0, 0.1);
+  transform: translateY(-3px);
+}
+
+.pf-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pf-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--bone);
+  line-height: 1.35;
+}
+
+.pf-card-link {
+  text-decoration: none;
+  border-bottom: 1px solid rgba(225, 6, 0, 0.4);
+  padding-bottom: 1px;
+  transition: border-color 250ms ease, color 250ms ease;
+}
+
+.pf-card-link:hover {
+  color: #fff;
+  border-color: var(--red);
+}
+
+.pf-card-date {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--steel);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pf-card-body {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--steel);
+  line-height: 1.6;
+}
+
+.pf-card-preview {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.pf-badge {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 5px 14px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--bone);
+  background: rgba(225, 6, 0, 0.1);
+  border: 1px solid rgba(225, 6, 0, 0.4);
+  box-shadow: 0 0 12px rgba(225, 6, 0, 0.1);
+}
+
+/* goal card done state */
+.pf-goal.done {
+  border-left: 2px solid var(--red);
+}
+
+.pf-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: transparent;
+  position: relative;
+  transition: border-color 300ms ease, background 300ms ease, box-shadow 300ms ease;
+}
+
+.pf-check.done {
+  border-color: var(--red);
+  background: rgba(225, 6, 0, 0.15);
+  box-shadow: 0 0 10px rgba(225, 6, 0, 0.2);
+}
+
+.pf-check.done::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--red);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* ----- timeline (journey) ------------------------------------------------ */
+
+.pf-timeline {
+  position: relative;
+  padding-left: 48px;
+}
+
+.pf-tl-line {
+  position: absolute;
+  left: 17px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pf-tl-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 1200ms cubic-bezier(0.16, 1, 0.3, 1) 300ms;
+}
+
+.pf-timeline.visible .pf-tl-line::after,
+.pf-section.visible .pf-tl-line::after {
+  transform: scaleY(1);
+}
+
+.pf-tl-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+}
+
+.pf-tl-dot {
+  position: absolute;
+  left: -40px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--stone-2);
+  border-radius: 50%;
+  background: #090910;
+  transition: border-color 400ms ease, box-shadow 400ms ease;
+  z-index: 1;
+}
+
+.pf-tl-step.visible .pf-tl-dot {
+  border-color: var(--red);
+  box-shadow: 0 0 10px rgba(225, 6, 0, 0.4);
+}
+
+.pf-tl-num {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--steel);
+  min-width: 20px;
+}
+
+.pf-tl-label {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--bone);
+}
+
+/* ----- footer ------------------------------------------------------------ */
+
+.pf-footer {
+  padding: 48px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.pf-footer-rule {
+  width: 32px;
+  height: 1px;
+  background: var(--red);
+  box-shadow: 0 0 8px rgba(225, 6, 0, 0.3);
+}
+
+.pf-footer-text {
+  font-size: 12px;
+  color: var(--steel);
+  letter-spacing: 0.08em;
+}
+
+.pf-footer-mark {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  color: rgba(225, 6, 0, 0.3);
+  letter-spacing: 0.1em;
+}
+
+/* ----- responsive -------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  .pf-container {
+    padding: 80px 22px 60px;
+  }
+
+  .pf-name {
+    font-size: clamp(36px, 10vw, 64px);
+  }
+
+  .pf-stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .pf-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pf-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .pf-card-date {
+    margin-left: 0;
+  }
+
+  .pf-section-title {
+    font-size: 22px;
+  }
+
+  .pf-hero {
+    min-height: calc(100dvh - 80px);
+  }
+
+  .pf-hero-row {
+    flex-direction: column-reverse;
+    gap: 24px;
+    align-items: flex-start;
+  }
+
+  .pf-holo {
+    width: 140px;
+    height: 200px;
+    align-self: center;
+  }
+
+  .pf-holo-frame {
+    height: 140px;
+  }
+}
+
+@media (max-width: 480px) {
+  .pf-container {
+    padding: 72px 16px 48px;
+  }
+
+  .pf-stat-grid {
+    gap: 10px;
+  }
+
+  .pf-stat {
+    padding: 16px 14px;
+  }
+
+  .pf-stat-num {
+    font-size: 26px;
+  }
+
+  .pf-bar-row {
+    grid-template-columns: 1fr 1.5fr auto;
+    gap: 10px;
+  }
+}
+
+/* ----- reduced motion ---------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio,
+  body.portfolio-mode .portfolio {
+    transition: opacity 200ms ease;
+    transform: none;
+  }
+
+  #world,
+  body.portfolio-mode #world {
+    transition: filter 200ms ease, transform 200ms ease;
+  }
+
+  body.portfolio-mode .portfolio::after {
+    animation: none;
+  }
+
+  .pf-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .pf-word,
+  .pf-label,
+  .pf-role,
+  .pf-focus,
+  .pf-hero-links,
+  .pf-chips,
+  .pf-scroll-cue {
+    opacity: 1;
+  }
+
+  body.portfolio-mode .pf-word,
+  body.portfolio-mode .pf-label,
+  body.portfolio-mode .pf-role,
+  body.portfolio-mode .pf-focus,
+  body.portfolio-mode .pf-hero-links,
+  body.portfolio-mode .pf-chips,
+  body.portfolio-mode .pf-scroll-cue,
+  body.portfolio-mode .pf-rule {
+    animation: none;
+    opacity: 1;
+    width: min(220px, 40%);
+    filter: none;
+    transform: none;
+  }
+
+  .pf-scroll-arrow {
+    animation: none;
+  }
+
+  body.portfolio-mode .pf-canvas {
+    opacity: 0.25;
+  }
+
+  body.portfolio-mode .pf-bg::after {
+    opacity: 0;
+  }
+
+  .pf-bar-fill {
+    transition: none;
+  }
+
+  .pf-bar-fill.go {
+    transform: scaleX(var(--w, 0));
   }
 }

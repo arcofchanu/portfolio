@@ -311,6 +311,22 @@ export class Sfx {
     return this.theme !== null;
   }
 
+  /** Fade world SFX (ambient beds + one-shots) to silence; the ambient music keeps playing. */
+  muteWorld(): void {
+    const c = this.ctx;
+    if (!c) return;
+    this.ambience.gain.setTargetAtTime(0, c.currentTime, 0.3);
+    this.bus.gain.setTargetAtTime(0, c.currentTime, 0.3);
+  }
+
+  /** Restore world SFX levels. */
+  unmuteWorld(): void {
+    const c = this.ctx;
+    if (!c) return;
+    this.ambience.gain.setTargetAtTime(0.5, c.currentTime, 0.15);
+    this.bus.gain.setTargetAtTime(1, c.currentTime, 0.15);
+  }
+
   setOn(on: boolean): void {
     this.muted = !on;
     store(on);
@@ -358,6 +374,8 @@ export class Sfx {
     this.deferred.length = 0;
     if (this.theme) window.clearTimeout(this.theme.timer);
     this.theme = null;
+    if (this.ambient) window.clearTimeout(this.ambient.timer);
+    this.ambient = null;
     this.beds.length = 0;
     this.wind = null;
     this.brown = null;
@@ -1137,6 +1155,107 @@ export class Sfx {
     } else if (Math.random() < 0.25) th.rest = 1;
   };
 
+  // -------------------------------------------------------------------------
+  //  Ambient world music — soothing drone + wandering koto
+  // -------------------------------------------------------------------------
+
+  private ambient: { bus: GainNode; nodes: AudioScheduledSourceNode[]; timer: number; note: number; tick: number; rest: number } | null = null;
+
+  get ambientPlaying(): boolean {
+    return this.ambient !== null;
+  }
+
+  startAmbient(): void {
+    const c = this.ctx;
+    if (!c || this.muted || this.ambient) return;
+    this.played.ambient = (this.played.ambient ?? 0) + 1;
+    const t = c.currentTime;
+    const bus = c.createGain();
+    bus.gain.setValueAtTime(0.0001, t);
+    bus.gain.exponentialRampToValueAtTime(1, t + 4);
+    bus.connect(this.master);
+    const send = c.createGain();
+    send.gain.value = 0.4;
+    chain(bus, send, this.verb);
+
+    const nodes: AudioScheduledSourceNode[] = [];
+
+    // Deep pad: very low, warm drone
+    const lp = c.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 320;
+    lp.Q.value = 0.6;
+    const pad = c.createGain();
+    pad.gain.value = 0.018;
+    chain(lp, pad, bus);
+    for (const [type, f] of [
+      ["sine", 55],
+      ["sine", 82.41],
+      ["triangle", 110],
+    ] as const) {
+      const o = c.createOscillator();
+      o.type = type;
+      o.frequency.value = f;
+      o.connect(lp);
+      o.start(t);
+      nodes.push(o);
+    }
+    // Slow LFO on the filter for gentle movement
+    const sweep = c.createOscillator();
+    sweep.frequency.value = 0.03;
+    const depth = c.createGain();
+    depth.gain.value = 140;
+    sweep.connect(depth).connect(lp.frequency);
+    sweep.start(t);
+    nodes.push(sweep);
+
+    // Soft air texture underneath
+    const air = c.createBufferSource();
+    air.buffer = this.white;
+    air.loop = true;
+    const af = c.createBiquadFilter();
+    af.type = "bandpass";
+    af.frequency.value = 800;
+    af.Q.value = 0.4;
+    const ag = c.createGain();
+    ag.gain.value = 0.006;
+    chain(air, af, ag, bus);
+    air.start(t);
+    nodes.push(air);
+
+    this.ambient = { bus, nodes, timer: 0, note: 4, tick: 0, rest: 3 };
+    this.ambientStep();
+  }
+
+  private ambientStep = (): void => {
+    const a = this.ambient;
+    const c = this.ctx;
+    if (!a || !c) return;
+    a.timer = window.setTimeout(this.ambientStep, 800);
+    if (c instanceof AudioContext && c.state !== "running") return;
+    a.tick++;
+    if (a.rest > 0) { a.rest--; return; }
+    const steps = [-2, -1, -1, 0, 1, 1, 2];
+    a.note = clamp(a.note + steps[Math.floor(Math.random() * steps.length)], 2, THEME_SCALE.length - 2);
+    this.koto(THEME_SCALE[a.note], 0, rand(0.025, 0.045), a.bus);
+    if (Math.random() < 0.1) this.koto(THEME_SCALE[a.note] / 2, 0.03, 0.02, a.bus);
+    if (a.tick % 6 === 0) a.rest = 2 + Math.floor(Math.random() * 5);
+    else if (Math.random() < 0.35) a.rest = 1;
+  };
+
+  stopAmbient(): void {
+    const a = this.ambient;
+    const c = this.ctx;
+    if (!a || !c) return;
+    this.ambient = null;
+    window.clearTimeout(a.timer);
+    const t = c.currentTime;
+    a.bus.gain.cancelScheduledValues(t);
+    a.bus.gain.setValueAtTime(Math.max(0.0001, a.bus.gain.value), t);
+    a.bus.gain.exponentialRampToValueAtTime(0.0001, t + 2);
+    for (const n of a.nodes) n.stop(t + 2.1);
+  }
+
   /** Fade the welcome theme out. */
   stopTheme(): void {
     const th = this.theme;
@@ -1172,6 +1291,7 @@ export class Sfx {
     window.clearTimeout(this.suspendTimer);
     for (const id of this.deferred) window.clearTimeout(id);
     if (this.theme) window.clearTimeout(this.theme.timer);
+    if (this.ambient) window.clearTimeout(this.ambient.timer);
     if (this.ctx instanceof AudioContext) this.ctx.close().catch(noop);
   }
 }

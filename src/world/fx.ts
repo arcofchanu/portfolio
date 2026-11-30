@@ -298,6 +298,12 @@ export class Fx {
   private petalMat!: THREE.ShaderMaterial;
   private motes!: THREE.Points;
   private moteMat!: THREE.ShaderMaterial;
+  private fireflies!: THREE.Points;
+  private fireflyMat!: THREE.ShaderMaterial;
+  private fireflyPos!: Float32Array;
+  private fireflyVel!: Float32Array;
+  private birdGroup!: THREE.Group;
+  private birds: { root: THREE.Group; wingL: THREE.Mesh; wingR: THREE.Mesh; cx: number; cz: number; radius: number; angle: number; speed: number; y: number; flapSpeed: number; phase: number }[] = [];
   private slashT = -1;
   // Arena Gate
   private gongAngle = 0;
@@ -383,6 +389,8 @@ export class Fx {
     this.createSky();
     this.createPetals();
     this.createMotes();
+    this.createFireflies();
+    this.createBirds();
     this.createSparks();
     this.setSkyMode("auto", true);
   }
@@ -772,6 +780,136 @@ export class Fx {
     this.scene.add(this.motes);
   }
 
+  private createFireflies(): void {
+    const COUNT = 90;
+    const pos = new Float32Array(COUNT * 3);
+    const vel = new Float32Array(COUNT * 3);
+    const seed = new Float32Array(COUNT);
+    for (let i = 0; i < COUNT; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 100;
+      pos[i * 3 + 1] = 3 + Math.random() * 18;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 80;
+      vel[i * 3] = (Math.random() - 0.5) * 0.6;
+      vel[i * 3 + 1] = (Math.random() - 0.5) * 0.2;
+      vel[i * 3 + 2] = (Math.random() - 0.5) * 0.6;
+      seed[i] = Math.random();
+    }
+    this.fireflyPos = pos;
+    this.fireflyVel = vel;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+    this.fireflyMat = sizedPoints({
+      size: 0.06,
+      colorA: 0xffe4a0,
+      colorB: 0xff9060,
+      split: 0.6,
+      alpha: 0,
+      fadeNear: 15,
+      fadeFar: 60,
+      flutter: 0,
+      drift: this.reducedMotion ? 0 : 1,
+    });
+    this.fireflies = new THREE.Points(geo, this.fireflyMat);
+    this.fireflies.frustumCulled = false;
+    this.scene.add(this.fireflies);
+  }
+
+  private updateFireflies(dt: number): void {
+    if (this.reducedMotion) return;
+    const p = this.fireflyPos;
+    const v = this.fireflyVel;
+    const count = p.length / 3;
+    for (let i = 0; i < count; i++) {
+      const o = i * 3;
+      p[o] += v[o] * dt;
+      p[o + 1] += v[o + 1] * dt;
+      p[o + 2] += v[o + 2] * dt;
+      // Gentle drift change
+      v[o] += (Math.random() - 0.5) * 0.3 * dt;
+      v[o + 1] += (Math.random() - 0.5) * 0.15 * dt;
+      v[o + 2] += (Math.random() - 0.5) * 0.3 * dt;
+      // Clamp velocity
+      v[o] *= 0.995;
+      v[o + 1] *= 0.995;
+      v[o + 2] *= 0.995;
+      // Keep in bounds
+      if (p[o] > 55) v[o] = -Math.abs(v[o]);
+      if (p[o] < -55) v[o] = Math.abs(v[o]);
+      if (p[o + 1] < 2) v[o + 1] = Math.abs(v[o + 1]);
+      if (p[o + 1] > 22) v[o + 1] = -Math.abs(v[o + 1]);
+      if (p[o + 2] > 45) v[o + 2] = -Math.abs(v[o + 2]);
+      if (p[o + 2] < -45) v[o + 2] = Math.abs(v[o + 2]);
+    }
+    (this.fireflies.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+    // Visible in day, fade out at night
+    this.fireflyMat.uniforms.uAlpha.value = this.light * 0.6;
+  }
+
+  private createBirds(): void {
+    const BIRD_COUNT = 8;
+    this.birdGroup = new THREE.Group();
+    this.birdGroup.name = "birds";
+    const wingGeo = new THREE.BufferGeometry();
+    wingGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0.5, 0.15, -0.1]), 3));
+    const wingMat = new THREE.LineBasicMaterial({ color: 0x1a1a1d });
+
+    for (let i = 0; i < BIRD_COUNT; i++) {
+      const root = new THREE.Group();
+      const wingL = new THREE.Mesh();
+      const wingR = new THREE.Mesh();
+      // Each wing is a simple line
+      const lineL = new THREE.Line(wingGeo, wingMat);
+      const lineR = new THREE.Line(wingGeo.clone(), wingMat);
+      lineR.scale.x = -1;
+      root.add(lineL, lineR);
+      // Store mesh refs as the line objects for flapping
+      (wingL as unknown as { ref: THREE.Line }).ref = lineL;
+      (wingR as unknown as { ref: THREE.Line }).ref = lineR;
+
+      const cx = (Math.random() - 0.5) * 60;
+      const cz = (Math.random() - 0.5) * 50;
+      const radius = 8 + Math.random() * 20;
+      const y = 14 + Math.random() * 12;
+
+      root.position.set(cx + radius, y, cz);
+      this.birdGroup.add(root);
+
+      this.birds.push({
+        root,
+        wingL: lineL as unknown as THREE.Mesh,
+        wingR: lineR as unknown as THREE.Mesh,
+        cx, cz, radius,
+        angle: Math.random() * Math.PI * 2,
+        speed: 0.15 + Math.random() * 0.2,
+        y,
+        flapSpeed: 3 + Math.random() * 2,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+    this.scene.add(this.birdGroup);
+  }
+
+  private updateBirds(dt: number, t: number): void {
+    const alpha = this.light;
+    this.birdGroup.visible = alpha > 0.15;
+    if (!this.birdGroup.visible) return;
+
+    for (const b of this.birds) {
+      b.angle += b.speed * dt;
+      const x = b.cx + Math.cos(b.angle) * b.radius;
+      const z = b.cz + Math.sin(b.angle) * b.radius;
+      const y = b.y + Math.sin(t * 0.3 + b.phase) * 1.5;
+      b.root.position.set(x, y, z);
+      // Face direction of travel
+      b.root.rotation.y = -b.angle + Math.PI / 2;
+      // Flap wings
+      const flap = Math.sin(t * b.flapSpeed + b.phase) * 0.4;
+      (b.wingL as unknown as THREE.Line).rotation.z = flap;
+      (b.wingR as unknown as THREE.Line).rotation.z = -flap;
+    }
+  }
+
   /**
    * Cut the tatami at the dojo stand: a red slash flashes across it and, if the
    * roll is whole, its top half slides off along the cut and falls; a fresh
@@ -1037,6 +1175,10 @@ export class Fx {
     this.petalMat.uniforms.uHalfHeight.value = this.renderer.domElement.height / 2;
     this.moteMat.uniforms.uTime.value = t;
     this.moteMat.uniforms.uHalfHeight.value = this.renderer.domElement.height / 2;
+    this.fireflyMat.uniforms.uTime.value = t;
+    this.fireflyMat.uniforms.uHalfHeight.value = this.renderer.domElement.height / 2;
+    this.updateFireflies(dt);
+    this.updateBirds(dt, t);
     this.updateCut(dt);
     this.sparkMat.uniforms.uTime.value = t;
     this.sparkMat.uniforms.uHalfHeight.value = this.renderer.domElement.height / 2;
@@ -1174,6 +1316,11 @@ export class Fx {
     this.koi.dispose();
     this.motes.geometry.dispose();
     this.moteMat.dispose();
+    this.fireflies.geometry.dispose();
+    this.fireflyMat.dispose();
+    for (const b of this.birds) {
+      b.root.traverse((o) => { if ((o as THREE.Line).geometry) (o as THREE.Line).geometry.dispose(); });
+    }
     this.sparks.geometry.dispose();
     this.sparkMat.dispose();
   }

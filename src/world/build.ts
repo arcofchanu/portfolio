@@ -1054,7 +1054,7 @@ function buildGrounds(c: Ctx): void {
   for (const t of Object.values(tex)) c.disposables.push(t);
 
   // Base plane under everything so gaps between zones read as dark wet earth.
-  const base = groundPlane(c, { x0: WORLD.minX - 20, z0: WORLD.minZ - 20, x1: WORLD.maxX + 20, z1: WORLD.maxZ + 20 }, tex.cracked, -0.03, 0.9, 3);
+  const base = groundPlane(c, { x0: WORLD.minX - 40, z0: WORLD.minZ - 40, x1: WORLD.maxX + 40, z1: WORLD.maxZ + 40 }, tex.cracked, -0.03, 0.9, 3);
   base.renderOrder = 0;
 
   for (const z of ZONES) {
@@ -1733,6 +1733,82 @@ function buildArena(c: Ctx): void {
   B.box(M.onyx, 30, 0.3, 0.8, 0, 3.0, -35.3);
   neonSign(c, "闘技", 11.5, 2.2, -34.9, 0, 1.1, 0.4);
   neonSign(c, "門", -11.5, 1.9, -34.9, 0, 1.1, 0.8);
+
+  // Large floating hologram portrait at the torii gate
+  buildArenaHolo(c);
+}
+
+/** Big holographic portrait floating between the torii pillars. */
+function buildArenaHolo(c: Ctx): void {
+  const [hCanvas, hCtx] = makeCanvas(128, 128);
+  const drawPortrait = (src: HTMLCanvasElement): void => {
+    hCtx.clearRect(0, 0, 128, 128);
+    hCtx.drawImage(src, 0, 0, 128, 128);
+  };
+  drawPortrait(hologram(defaultPortraitCanvas()));
+  const tex = pixelTexture(hCanvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  const image = c.progress.operator.image ?? "";
+  if (image) {
+    loadPortrait(
+      image,
+      (pic) => { try { drawPortrait(hologram(pic)); tex.needsUpdate = true; } catch { /* keep default */ } },
+      () => {},
+    );
+  }
+  const holoMat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, side: THREE.DoubleSide,
+    depthWrite: false, opacity: 0.7, blending: THREE.AdditiveBlending,
+  });
+  const holoGlow = glowMaterial(0.1);
+  c.disposables.push(tex, holoMat, holoGlow);
+
+  // On the ground in front of the scoreboard, facing south
+  const s = LANDMARKS.scoreboard;
+  const cx = s.x;
+  const cy = 1.4;
+  const cz = s.z + 2.5;
+
+  const root = new THREE.Group();
+  root.position.set(cx, cy, cz);
+
+  const face = new THREE.Mesh(UNIT_PLANE, holoMat);
+  face.scale.set(2.0, 2.6, 1);
+  face.renderOrder = 4;
+  const glow = new THREE.Mesh(UNIT_PLANE, holoGlow);
+  glow.scale.set(2.8, 3.4, 1);
+  glow.position.z = 0.02;
+  glow.renderOrder = 3;
+  root.add(glow, face);
+  c.out.dynamic.add(root);
+
+  // Emitter base + beam
+  c.B.box(c.M.onyx, 0.6, 0.06, 0.6, cx, 0, cz);
+  c.B.box(c.M.neon, 0.22, 0.03, 0.22, cx, 0.06, cz);
+  const beamMat = glowMaterial(0.06);
+  c.disposables.push(beamMat);
+  const beam = new THREE.Mesh(UNIT_PLANE, beamMat);
+  beam.scale.set(0.25, cy - 0.1, 1);
+  beam.position.set(cx, (cy - 0.1) / 2 + 0.06, cz);
+  beam.renderOrder = 2;
+  c.props.add(beam);
+
+  addLight(c, PALETTE.red, 8, 6, cx, 1.0, cz + 0.5);
+
+  let bob = 0;
+  c.out.rigs.push({
+    id: "arena-holo",
+    root,
+    tick(_dt, time) {
+      bob = Math.sin(time * 1.2) * 0.05;
+      holoMat.opacity = 0.65 + 0.1 * Math.sin(time * 9) * Math.sin(time * 3.3);
+    },
+    apply() {
+      root.position.y = cy + bob;
+      holoGlow.opacity = 0.08 + 0.03 * Math.sin(bob * 20);
+    },
+  });
 }
 
 /**
@@ -2386,6 +2462,160 @@ function buildLanterns(c: Ctx, dimmed: boolean): void {
   }
 }
 
+/** Distant skyline silhouettes beyond the district perimeter — makes the world feel larger. */
+function buildSkyline(c: Ctx): void {
+  const { B, M } = c;
+  const rng = mulberry32(42);
+  const r = (): number => rng();
+
+  /** Scatter window lights on the inward face of a building centred at (bx, bz). */
+  const windows = (bx: number, bz: number, bh: number, faceX: number | null, faceZ: number | null, w: number, d: number): void => {
+    const count = Math.floor(bh * 1.2);
+    for (let i = 0; i < count; i++) {
+      if (r() > 0.55) continue;
+      const wy = 1.5 + r() * (bh - 2);
+      const wx = faceX !== null ? faceX : bx + (r() - 0.5) * w * 0.8;
+      const wz = faceZ !== null ? faceZ : bz + (r() - 0.5) * d * 0.8;
+      const s = 0.12 + r() * 0.1;
+      B.box(r() > 0.3 ? M.neon : M.lantern, s, s, s, wx, wy, wz);
+    }
+  };
+
+  // North skyline (behind arena wall)
+  for (let x = -55; x < 55; x += r() * 4 + 3) {
+    const w = 2 + r() * 4;
+    const h = 5 + r() * 14;
+    const d = 2 + r() * 3;
+    const z = -42 - r() * 20;
+    B.box(M.onyx, w, h, d, x, 0, z);
+    if (r() > 0.5) B.box(M.charcoal, w * 0.4, 1 + r() * 3, d * 0.4, x + (r() - 0.5) * w * 0.4, h, z);
+    windows(x, z, h, null, z + d * 0.51, w, d);
+  }
+
+  // South skyline (behind forge/sealed)
+  for (let x = -55; x < 55; x += r() * 4 + 3) {
+    const w = 2 + r() * 4;
+    const h = 4 + r() * 12;
+    const d = 2 + r() * 3;
+    const z = 40 + r() * 20;
+    B.box(M.onyx, w, h, d, x, 0, z);
+    if (r() > 0.5) B.box(M.charcoal, w * 0.3, 1 + r() * 2, d * 0.3, x, h, z);
+    windows(x, z, h, null, z - d * 0.51, w, d);
+  }
+
+  // East skyline
+  for (let z = -55; z < 55; z += r() * 4 + 3) {
+    const w = 2 + r() * 3;
+    const h = 4 + r() * 10;
+    const d = 2 + r() * 4;
+    const x = 50 + r() * 18;
+    B.box(M.onyx, w, h, d, x, 0, z);
+    windows(x, z, h, x - w * 0.51, null, w, d);
+  }
+
+  // West skyline
+  for (let z = -55; z < 55; z += r() * 4 + 3) {
+    const w = 2 + r() * 3;
+    const h = 4 + r() * 10;
+    const d = 2 + r() * 4;
+    const x = -50 - r() * 18;
+    B.box(M.onyx, w, h, d, x, 0, z);
+    windows(x, z, h, x + w * 0.51, null, w, d);
+  }
+
+  // Corner towers — taller anchor points
+  for (const [x, z] of [[-58, -50], [58, -50], [-58, 48], [58, 48]]) {
+    const h = 14 + r() * 8;
+    B.box(M.onyx, 5, h, 5, x, 0, z);
+    B.box(M.charcoal, 3, 2, 3, x, h, z);
+    B.cyl(M.onyx, 0.08, 4, x, h + 2, z, 6);
+    B.box(M.neon, 0.12, 0.12, 0.12, x, h + 2, z + 2.6);
+    windows(x, z, h, null, z + 2.6, 4, 4);
+  }
+}
+
+/** Scatter environmental detail — crates, barrels, pipes, AC units, antennas. */
+function buildScatter(c: Ctx): void {
+  const { B, M } = c;
+
+  // --- Stacked crates along building walls ---
+  // West buildings
+  B.box(M.charcoal, 0.9, 0.9, 0.9, -13.4, 0, -10);
+  B.box(M.stone2, 0.7, 0.7, 0.7, -13.4, 0.9, -10);
+  B.box(M.charcoal, 0.9, 0.9, 0.9, -13.4, 0, -8.5);
+
+  // East buildings
+  B.box(M.charcoal, 0.8, 0.8, 0.8, 13.4, 0, 8);
+  B.box(M.stone2, 0.6, 0.6, 0.6, 13.6, 0.8, 8);
+  B.box(M.charcoal, 0.8, 0.5, 1.2, 13.4, 0, 6.2);
+
+  // --- Barrels (cylinders) ---
+  B.cyl(M.stone2, 0.4, 0.9, -13.5, 0, 7, 8);
+  B.cyl(M.stone2, 0.4, 0.9, -13.0, 0, 7.6, 8);
+  B.cyl(M.charcoal, 0.35, 0.8, 13.5, 0, -11, 8);
+  B.cyl(M.stone2, 0.4, 0.9, 13.0, 0, -12, 8);
+
+  // --- Pipes along building bases ---
+  B.cyl(M.onyx, 0.08, 4, -13.1, 2.8, -8.5, 6);
+  B.cyl(M.onyx, 0.08, 4, -13.1, 2.8, -6, 6);
+  B.cyl(M.onyx, 0.08, 5, 13.1, 3.0, 5, 6);
+
+  // Horizontal pipe runs (rotated boxes as pipes)
+  B.box(M.onyx, 0.14, 0.14, 7, -13.1, 5.2, -8.5);
+  B.box(M.onyx, 0.14, 0.14, 8, 13.1, 5.6, 7);
+
+  // --- AC units on building rooftops ---
+  B.box(M.stone2, 1.2, 0.5, 0.8, -16, 8, -8);
+  B.box(M.onyx, 0.1, 0.4, 0.1, -16.5, 8.5, -8);
+  B.box(M.stone2, 1.0, 0.5, 0.8, 15, 9.5, -9);
+  B.box(M.onyx, 0.1, 0.4, 0.1, 14.5, 10, -9);
+  B.box(M.stone2, 1.4, 0.6, 1.0, -16, 7, 7);
+  B.box(M.stone2, 1.0, 0.4, 0.7, 16, 7.5, 8);
+
+  // --- Antenna poles on rooftops ---
+  B.cyl(M.onyx, 0.05, 3, -15, 8, -11, 6);
+  B.box(M.onyx, 1.2, 0.05, 0.05, -15, 10.5, -11);
+  B.box(M.onyx, 0.8, 0.05, 0.05, -15, 10.0, -11);
+  B.cyl(M.onyx, 0.05, 2.5, 16, 9.5, -6, 6);
+  B.box(M.onyx, 1.0, 0.05, 0.05, 16, 11.5, -6);
+
+  // --- Water tanks on far buildings ---
+  B.cyl(M.stone2, 0.6, 1.2, -20, 11, -27, 8);
+  B.box(M.onyx, 0.08, 1.4, 0.08, -20.5, 9.6, -27);
+  B.cyl(M.charcoal, 0.5, 1.0, 21, 10, -28, 8);
+
+  // --- Small debris / detail near roads ---
+  // Stone blocks
+  B.box(M.stone2, 0.3, 0.2, 0.3, 11, 0, -1);
+  B.box(M.stone2, 0.2, 0.15, 0.2, 11.4, 0, -0.5);
+  B.box(M.stone2, 0.25, 0.18, 0.4, -11, 0, 1.5);
+  // Drain grates
+  B.box(M.onyx, 0.6, 0.03, 0.4, 5, 0, -11.5);
+  B.box(M.onyx, 0.6, 0.03, 0.4, -4, 0, 11.5);
+
+  // --- Corridor clutter ---
+  // SW corridor (to forge)
+  B.box(M.charcoal, 0.6, 0.5, 0.6, -11, 0, 20);
+  B.cyl(M.stone2, 0.3, 0.7, -11, 0, 21.5, 8);
+  // SE corridor (to sealed)
+  B.box(M.charcoal, 0.5, 0.4, 0.5, 11, 0, 20.5);
+  B.box(M.stone2, 0.4, 0.3, 0.6, 11, 0.4, 20.5);
+
+  // --- Bollards along road edges ---
+  for (const x of [-3.5, 3.5]) {
+    B.cyl(M.stone, 0.15, 0.6, x, 0, -12.5, 6);
+    B.cyl(M.stone, 0.15, 0.6, x, 0, 12, 6);
+  }
+
+  // --- Utility poles along outer edge ---
+  B.cyl(M.onyx, 0.1, 6, -44, 0, -15, 6);
+  B.box(M.onyx, 2, 0.08, 0.08, -44, 5.5, -15);
+  B.cyl(M.onyx, 0.1, 7, 44, 0, -15, 6);
+  B.box(M.onyx, 2, 0.08, 0.08, 44, 6.5, -15);
+  B.cyl(M.onyx, 0.1, 5, -44, 0, 15, 6);
+  B.box(M.onyx, 1.5, 0.08, 0.08, -44, 4.5, 15);
+}
+
 function buildCorridorProps(c: Ctx): void {
   const { B, M } = c;
   // Low walls along the corridors so the gaps between zones read as streets.
@@ -2560,6 +2790,8 @@ export function buildWorld(progress: Progress, grid: WalkGrid, dimmed: boolean):
   buildSealed(c);
   buildLanterns(c, dimmed);
   buildCorridorProps(c);
+  buildScatter(c);
+  buildSkyline(c);
   buildSignpost(c);
 
   const merged = c.B.flush(props);

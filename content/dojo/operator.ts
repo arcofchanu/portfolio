@@ -21,5 +21,5 @@ export default operator({
   // ID card and the operator card. Either the file name of a picture you put in
   // content/dojo/images/ (e.g. "me.png"), or a web address ("https://…").
   // "" shows the default pixel ronin.
-  image: "",
+  image: "jerry.jpeg",
 });
