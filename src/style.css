@@ -2897,6 +2897,280 @@ body.welcome-open #hud {
 }
 
 /* ---------------------------------------------------------------------------
+   Drop from the sky: the aura frame (src/ui/aura.ts).
+   --------------------------------------------------------------------------- */
+
+body.descending #hud {
+  opacity: 0;
+}
+
+/* Hidden controls must not catch the clicks that hurry the fall. */
+body.descending #hud * {
+  pointer-events: none;
+}
+
+.aura {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+
+.aura.on {
+  opacity: 1;
+}
+
+.aura.out {
+  opacity: 0;
+  transition: opacity 900ms ease;
+}
+
+/* Red light pooling at the edges, stronger the faster you fall. The layers
+   below are painted once; the fall only changes their opacity / transform
+   (set from aura.ts), which the compositor handles without repainting. */
+.aura-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 80% 75% at 50% 50%, rgba(225, 6, 0, 0) 52%, rgba(225, 6, 0, 0.16) 78%, rgba(139, 0, 0, 0.55) 100%);
+  box-shadow: inset 0 0 90px 12px rgba(225, 6, 0, 0.55);
+  opacity: 0.35;
+  will-change: opacity;
+}
+
+/* Speed lines streaming in from the edges (a canvas drawn once). */
+.aura-lines {
+  position: absolute;
+  inset: -12%;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: aura-stream 240ms steps(3) infinite;
+}
+
+.aura-lines canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The frame: a hairline border with glowing corner brackets. */
+.aura-frame {
+  position: absolute;
+  inset: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b)) calc(14px + var(--safe-l));
+  border: 1px solid rgba(225, 6, 0, 0.28);
+  will-change: transform;
+}
+
+.aura-frame i {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--red);
+  filter: drop-shadow(0 0 6px var(--red));
+}
+
+.aura-frame .tl {
+  left: -2px;
+  top: -2px;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.aura-frame .tr {
+  right: -2px;
+  top: -2px;
+  border-left: 0;
+  border-bottom: 0;
+}
+
+.aura-frame .bl {
+  left: -2px;
+  bottom: -2px;
+  border-right: 0;
+  border-top: 0;
+}
+
+.aura-frame .br {
+  right: -2px;
+  bottom: -2px;
+  border-left: 0;
+  border-top: 0;
+}
+
+/* Readout: what is happening, the altitude counting down, where you will land. */
+.aura-read {
+  position: absolute;
+  left: 50%;
+  bottom: calc(15% + var(--safe-b));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  animation: aura-read-in 600ms 250ms ease both;
+}
+
+.aura-kanji {
+  font-family: var(--font-jp);
+  font-size: 22px;
+  color: var(--red);
+  text-shadow: 0 0 12px rgba(225, 6, 0, 0.8);
+}
+
+.aura-alt {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--bone);
+  font-variant-numeric: tabular-nums;
+  min-width: 9.5ch;
+}
+
+.aura-zone {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--steel);
+}
+
+.aura-ring,
+.aura-flash {
+  position: absolute;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.aura-ring {
+  left: 50%;
+  top: 50%;
+  width: 40vmin;
+  height: 40vmin;
+  margin: -20vmin 0 0 -20vmin;
+  border: 2px solid var(--red);
+  border-radius: 50%;
+  box-shadow: 0 0 24px var(--red), inset 0 0 24px rgba(225, 6, 0, 0.6);
+}
+
+.aura-flash {
+  inset: 0;
+  background: radial-gradient(circle at 50% 60%, rgba(232, 230, 227, 0.85), rgba(225, 6, 0, 0.55) 45%, rgba(139, 0, 0, 0.25) 75%, rgba(139, 0, 0, 0));
+}
+
+/* Touchdown. */
+.aura.landed .aura-flash {
+  animation: aura-flash 650ms ease-out forwards;
+}
+
+.aura.landed .aura-ring {
+  animation: aura-ring 800ms cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
+}
+
+.aura.landed .aura-frame {
+  animation: aura-snap 420ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+.aura.landed .aura-frame i {
+  border-color: var(--bone);
+  transition: border-color 600ms 200ms ease;
+}
+
+.aura.landed .aura-glow {
+  animation: aura-surge 1200ms ease-out forwards;
+}
+
+.aura.landed .aura-read {
+  animation: aura-pop 380ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+.aura.landed .aura-zone {
+  color: var(--bone);
+}
+
+@keyframes aura-read-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@keyframes aura-stream {
+  to {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes aura-flash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes aura-ring {
+  0% {
+    opacity: 1;
+    transform: scale(0.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+@keyframes aura-snap {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes aura-surge {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes aura-pop {
+  0% {
+    transform: translateX(-50%) scale(1.25);
+    opacity: 0.3;
+  }
+  100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .aura-frame i {
+    width: 24px;
+    height: 24px;
+  }
+
+  .aura-read {
+    gap: 10px;
+  }
+
+  .aura-zone {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    Portfolio mode — a whole different universe
    --------------------------------------------------------------------------- */
 
@@ -2914,19 +3188,50 @@ body.welcome-open .btn-mode {
 
 /* ----- mode transition: world side --------------------------------------- */
 
-#world {
-  transition:
-    transform 1s cubic-bezier(0.4, 0, 0.1, 1) 100ms,
-    filter 1s cubic-bezier(0.4, 0, 0.1, 1) 100ms;
+/* The page covers the world (which rests while it is open); the switch
+   itself is the block transition drawn by src/ui/blockShift.ts. */
+body.portfolio-mode #world {
+  pointer-events: none;
 }
 
-body.portfolio-mode #world {
-  transform: scale(1.04);
-  filter: blur(18px) brightness(0.12);
+/* The switch overlay: the world coming apart into pixels (pixelShift.ts),
+   or into blocks where WebGL is unavailable (blockShift.ts). */
+.mode-shift {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 29;
   pointer-events: none;
-  transition:
-    transform 1.1s cubic-bezier(0.4, 0, 0.1, 1),
-    filter 1.1s cubic-bezier(0.4, 0, 0.1, 1);
+}
+
+.block-shift {
+  image-rendering: pixelated;
+}
+
+/* While the blocks carry the page's content, the real content waits (the live
+   background stays), then fades in as the blocks fade out. */
+.portfolio .pf-scroll {
+  transition: opacity 350ms ease;
+}
+
+.portfolio.pf-shifting .pf-scroll {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.pixel-shift.appearing {
+  opacity: 0;
+}
+
+.pixel-shift.appearing.shown {
+  opacity: 1;
+  transition: opacity 150ms ease;
+}
+
+.pixel-shift.fading {
+  opacity: 0;
+  transition: opacity 350ms ease;
 }
 
 /* hide HUD overlays in portfolio mode */
@@ -2970,62 +3275,21 @@ body.portfolio-mode .hud-tr {
 
 /* ----- mode transition: portfolio side ----------------------------------- */
 
+/* Shown and hidden at once: the blocks flipping over it are the transition. */
 .portfolio {
   position: fixed;
   inset: 0;
   z-index: 5;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transform: translateY(10px) scale(0.99);
-  transition:
-    opacity 600ms cubic-bezier(0.4, 0, 0.1, 1),
-    transform 600ms cubic-bezier(0.4, 0, 0.1, 1);
 }
 
 body.portfolio-mode .portfolio {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
-  transform: none;
   cursor: crosshair;
-  transition:
-    opacity 900ms cubic-bezier(0.16, 1, 0.3, 1) 150ms,
-    transform 900ms cubic-bezier(0.16, 1, 0.3, 1) 150ms;
-}
-
-/* red sweep line during transition */
-.portfolio::after {
-  content: "";
-  position: fixed;
-  left: 0;
-  top: 50%;
-  width: 100%;
-  height: 2px;
-  background: var(--red);
-  box-shadow: 0 0 24px 2px var(--red);
-  transform: scaleX(0);
-  transform-origin: left;
-  opacity: 0;
-  pointer-events: none;
-  z-index: 100;
-}
-
-body.portfolio-mode .portfolio::after {
-  animation: pf-sweep 650ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
-}
-
-@keyframes pf-sweep {
-  0% {
-    transform: scaleX(0);
-    opacity: 1;
-  }
-  50% {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-  100% {
-    transform: scaleX(1);
-    opacity: 0;
-  }
 }
 
 /* ----- background: RONIN kanji rain + scanlines ------------------------- */
@@ -4015,19 +4279,17 @@ body.portfolio-mode .pf-scroll-cue {
 /* ----- reduced motion ---------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .portfolio,
+  /* No blocks under reduced motion: a short cross-fade instead. */
+  .portfolio {
+    transition:
+      opacity 200ms ease,
+      visibility 0s linear 200ms;
+  }
+
   body.portfolio-mode .portfolio {
-    transition: opacity 200ms ease;
-    transform: none;
-  }
-
-  #world,
-  body.portfolio-mode #world {
-    transition: filter 200ms ease, transform 200ms ease;
-  }
-
-  body.portfolio-mode .portfolio::after {
-    animation: none;
+    transition:
+      opacity 200ms ease,
+      visibility 0s;
   }
 
   .pf-reveal {

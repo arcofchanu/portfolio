@@ -1055,6 +1055,13 @@ export class Fx {
     this.shakeT = 0.22;
   }
 
+  /** The drop from the sky touches down: every fire in the district flares with the shockwave, the arena braziers spark. */
+  landed(): void {
+    for (const p of this.build.pulses) p.boost = Math.max(p.boost ?? 0, 0.8);
+    this.scoreFlare = 1;
+    for (const b of this.build.arena?.braziers ?? []) this.burst(b.at, 10);
+  }
+
   /** Current gong swing (radians); for tests. */
   get gongSwing(): number {
     return this.gongAngle;

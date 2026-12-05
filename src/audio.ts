@@ -260,6 +260,8 @@ export class Sfx {
   private readonly timers = { canal: 1, pond: 2, furin: 1, cat: 4, birds: 2 };
   private wind: Bed | null = null;
   private theme: Theme | null = null;
+  /** Rushing air during the drop from the sky (cut off on touchdown). */
+  private fall: { g: GainNode; nodes: AudioScheduledSourceNode[] } | null = null;
   /** False for a context made by tryStart before any gesture. */
   private bornInGesture = false;
 
@@ -1273,10 +1275,104 @@ export class Sfx {
   /** Entering from the welcome screen: a blade swish, a deep drum, then a rising koto phrase. */
   enter(): void {
     if (!this.ready("enter")) return;
-    this.hiss({ filter: "bandpass", freq: 600, to: 5200, sweep: 0.22, q: 1.6, gain: 0.12, attack: 0.08, decay: 0.16, send: 0.3 });
-    this.tone({ at: 0.2, freq: 72, to: 38, glide: 0.5, gain: 0.2, attack: 0.004, decay: 1.3, send: 0.45 });
-    this.hiss({ at: 0.2, filter: "lowpass", freq: 500, gain: 0.1, decay: 0.25, send: 0.3 });
-    [329.63, 493.88, 659.26].forEach((f, i) => this.koto(f, 0.5 + i * 0.16, 0.11 - i * 0.02));
+    this.entering();
+  }
+
+  /** The entering sound itself; `out` routes it past the world bus (which the portfolio mutes). */
+  private entering(out?: AudioNode): void {
+    this.hiss({ out, filter: "bandpass", freq: 600, to: 5200, sweep: 0.22, q: 1.6, gain: 0.12, attack: 0.08, decay: 0.16, send: 0.3 });
+    this.tone({ out, at: 0.2, freq: 72, to: 38, glide: 0.5, gain: 0.2, attack: 0.004, decay: 1.3, send: 0.45 });
+    this.hiss({ out, at: 0.2, filter: "lowpass", freq: 500, gain: 0.1, decay: 0.25, send: 0.3 });
+    [329.63, 493.88, 659.26].forEach((f, i) => this.koto(f, 0.5 + i * 0.16, 0.11 - i * 0.02, out));
+  }
+
+  /**
+   * Switching between the world and the portfolio page: the entering sound,
+   * played past the world mute, and (with `pixels`) the world coming apart:
+   * an airy sweep rising under a glitter of tiny high blips that thins out
+   * as the pixels settle (about a second and a half, like the picture).
+   */
+  shift(pixels: boolean): void {
+    if (!this.ready("shift")) return;
+    const out = this.master;
+    this.entering(out);
+    if (!pixels) return;
+    this.hiss({ out, filter: "bandpass", freq: 900, to: 4200, sweep: 1.3, q: 1.1, gain: 0.05, attack: 0.5, decay: 0.9, send: 0.4 });
+    const n = 40;
+    for (let k = 0; k < n; k++) {
+      const at = 0.05 + Math.pow(k / n, 0.9) * 1.4 + rand(0, 0.04);
+      const f = rand(2200, 5200);
+      this.tone({ out, at, freq: f, to: f * rand(1.05, 1.3), glide: 0.02, gain: rand(0.008, 0.018) * (1 - (0.6 * k) / n), attack: 0.002, decay: rand(0.02, 0.05), send: 0.3 });
+    }
+  }
+
+  /** The drop from the sky: rushing air that builds to a roar over `seconds`, until `land` cuts it. */
+  drop(seconds: number): void {
+    if (!this.ready("drop")) return;
+    this.endFall(0.05);
+    const c = this.ctx!;
+    const t = c.currentTime + 0.01;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.03, t + Math.min(0.7, seconds * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.3, t + seconds);
+    g.connect(this.bus);
+    // Air: band-passed noise whose pitch climbs with the speed.
+    const air = c.createBufferSource();
+    air.buffer = this.white;
+    air.loop = true;
+    const bp = c.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(240, t);
+    bp.frequency.exponentialRampToValueAtTime(2000, t + seconds);
+    chain(air, bp, g);
+    // Under it, a low buffeting rumble.
+    const rumble = c.createBufferSource();
+    rumble.buffer = this.brown ?? this.white;
+    rumble.loop = true;
+    const lp = c.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 170;
+    const rg = c.createGain();
+    rg.gain.value = 1.3;
+    chain(rumble, lp, rg, g);
+    air.start(t, Math.random() * air.buffer.duration);
+    rumble.start(t, Math.random() * rumble.buffer.duration);
+    const end = t + seconds + 0.5;
+    air.stop(end);
+    rumble.stop(end);
+    this.fall = { g, nodes: [air, rumble] };
+  }
+
+  private endFall(fade: number): void {
+    const f = this.fall;
+    if (!f || !this.ctx) return;
+    this.fall = null;
+    const t = this.ctx.currentTime;
+    const v = Math.max(0.0001, f.g.gain.value);
+    f.g.gain.cancelScheduledValues(t);
+    f.g.gain.setValueAtTime(v, t);
+    f.g.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+    for (const n of f.nodes) {
+      try {
+        n.stop(t + fade + 0.02);
+      } catch {
+        /* already stopped */
+      }
+    }
+  }
+
+  /** Touchdown: the wind cuts, a deep boom and a crack, the ground thuds, debris patters down, a temple bell rings under the aura. */
+  land(): void {
+    this.endFall(0.08);
+    if (!this.ready("land")) return;
+    this.tone({ freq: 58, to: 28, glide: 0.9, gain: 0.4, attack: 0.004, decay: 1.4, send: 0.5 });
+    this.tone({ freq: 160, to: 55, glide: 0.12, gain: 0.2, attack: 0.002, decay: 0.16 });
+    this.hiss({ filter: "lowpass", freq: 2400, to: 300, sweep: 0.3, gain: 0.24, attack: 0.002, decay: 0.32, send: 0.35 });
+    this.hiss({ noise: "brown", filter: "lowpass", freq: 260, gain: 0.28, attack: 0.01, decay: 1.1, send: 0.3 });
+    for (let k = 0; k < 14; k++) this.hiss({ at: rand(0.25, 1.2), filter: "bandpass", freq: rand(1400, 4200), q: 1.2, gain: rand(0.03, 0.08), decay: rand(0.01, 0.03) });
+    this.bell({ at: 0.18, freq: 164.81, gain: 0.07, partials: TEMPLE, send: 0.6 });
   }
 
   /** Walking under the torii. */

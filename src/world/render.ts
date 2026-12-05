@@ -86,10 +86,20 @@ export class PixelRenderer {
     this.onQualityChange?.(quality);
   }
 
-  /** Render one frame and feed the frame-time heuristic. */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dtMs: number, now: number): void {
+  /**
+   * Render one frame and feed the frame-time heuristic. `measure` false leaves
+   * the frame out (the drop from the sky sees the whole district at once, which
+   * says nothing about walking speed) and restarts the current window.
+   */
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dtMs: number, now: number, measure = true): void {
     this.renderer.render(scene, camera);
     if (this.pinned || this.quality === "low") return;
+    if (!measure) {
+      this.windowStart = now;
+      this.windowFrames = 0;
+      this.windowTime = 0;
+      return;
+    }
 
     if (this.windowStart === 0) this.windowStart = now;
     // Ignore hitches from tab switches and the very first frames.

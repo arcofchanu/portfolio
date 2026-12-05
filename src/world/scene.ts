@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import type { Progress } from "../types";
 import { createMaterials, buildHumanoid, buildWorld, type Humanoid, type Interactable, type InteractKind, type WorldBuild, type Materials } from "./build";
+import { Descent, type DescentPhase, type DescentPose } from "./descent";
 import { Fx, shortestAngle } from "./fx";
 import { SPAWN, WORLD, createBaseGrid, zoneAt, type Pt, type WalkGrid, type Zone } from "./map";
 import type { Quality } from "./render";
@@ -25,6 +26,8 @@ export interface WorldCallbacks {
   onLockChange(locked: boolean): void;
   /** A foot lands while walking. */
   onStep(): void;
+  /** The drop from the sky touched down. */
+  onLand?(): void;
 }
 
 export interface WorldOptions {
@@ -35,7 +38,9 @@ export interface WorldOptions {
 }
 
 const PLAYER_RADIUS = 0.32;
-const WALK_SPEED = 4.0;
+const WALK_SPEED = 4.8;
+/** Stride phase per second while walking (two footfalls per cycle). */
+const STRIDE_RATE = 11;
 const EYE_HEIGHT = 1.62;
 /** Crosshair interaction distance. */
 const REACH = 3.6;
@@ -92,6 +97,8 @@ export class World {
   readonly fx: Fx;
   readonly materials: Materials;
   readonly player: Humanoid;
+  /** The entrance: a drop from the sky onto where the player stands. */
+  readonly descent: Descent;
 
   readonly position = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
   /** Look direction on the ground: (sin yaw, cos yaw). π faces north. */
@@ -126,6 +133,7 @@ export class World {
   private readonly canvas: HTMLCanvasElement;
   private readonly opts: WorldOptions;
   private disposed = false;
+  private readonly pose: DescentPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1 };
 
   constructor(progress: Progress, canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, callbacks: WorldCallbacks, opts: WorldOptions) {
     this.callbacks = callbacks;
@@ -163,6 +171,7 @@ export class World {
     // Mirror first (clone keeps layer 0), then hide the original from the camera.
     this.fx.registerMirror(this.player.root);
     this.player.root.traverse((o) => o.layers.set(1));
+    this.descent = new Descent(this.scene);
 
     this.applyCamera();
     this.bindInput();
@@ -171,6 +180,112 @@ export class World {
 
   setQuality(q: Quality): void {
     this.fx.setQuality(q);
+  }
+
+  /**
+   * Drop in from the sky onto where the player stands, ending facing the way
+   * they face now. Skipped under reduced motion (returns false).
+   */
+  descend(): boolean {
+    if (this.opts.reducedMotion) return false;
+    this.cancelPath();
+    this.keys.clear();
+    this.stick.x = this.stick.y = 0;
+    this.focus = null;
+    this.zoom = 1;
+    this.pitch = -0.06;
+    this.descent.start(this.position.x, this.position.z, this.yaw);
+    return true;
+  }
+
+  /**
+   * Draw everything once, behind the boot screen, so the drop never stalls:
+   * three.js checks a shader (and uploads its textures) the first time an
+   * object is actually drawn, and the drop shows the whole district from
+   * above. For this one frame nothing is frustum-culled and hidden things
+   * (shooting stars, the drop's own effects, the sun at night) are shown.
+   */
+  prewarmDrop(render: (camera: THREE.PerspectiveCamera) => void): void {
+    if (this.opts.reducedMotion) return;
+    const cam = this.camera.clone();
+    cam.position.set(this.position.x, 30, this.position.z + 4);
+    cam.rotation.set(-1.4, this.yaw + Math.PI, 0);
+    cam.fov = BASE_FOV_LANDSCAPE * 1.4;
+    cam.updateProjectionMatrix();
+    const culled: THREE.Object3D[] = [];
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (o.frustumCulled) {
+        o.frustumCulled = false;
+        culled.push(o);
+      }
+      if (!o.visible) {
+        o.visible = true;
+        hidden.push(o);
+      }
+    });
+    render(cam);
+    for (const o of culled) o.frustumCulled = true;
+    for (const o of hidden) o.visible = false;
+  }
+
+  /**
+   * Distance (metres along the view) of what each pixel of the current view
+   * shows, at `w` × `h` with row 0 at the top; the sky reads as far (150).
+   * Rendered off-screen, so the canvas is not touched.
+   */
+  depthSnapshot(renderer: THREE.WebGLRenderer, w: number, h: number): Float32Array {
+    const FAR = 150;
+    const target = new THREE.WebGLRenderTarget(w, h);
+    const material = new THREE.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        varying float vDepth;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vDepth = -mv.z;
+          gl_PointSize = 1.0;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vDepth;
+        void main() {
+          float d = clamp(vDepth / ${FAR.toFixed(1)}, 0.0, 1.0) * 255.0;
+          gl_FragColor = vec4(floor(d) / 255.0, fract(d), 0.0, 1.0);
+        }`,
+    });
+    const clear = new THREE.Color();
+    renderer.getClearColor(clear);
+    const clearAlpha = renderer.getClearAlpha();
+    const before = renderer.getRenderTarget();
+    const override = this.scene.overrideMaterial;
+    this.scene.overrideMaterial = material;
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0xffffff, 1);
+    renderer.clear();
+    renderer.render(this.scene, this.camera);
+    const raw = new Uint8Array(w * h * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, w, h, raw);
+    renderer.setRenderTarget(before);
+    renderer.setClearColor(clear, clearAlpha);
+    this.scene.overrideMaterial = override;
+    target.dispose();
+    material.dispose();
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      // Render targets read bottom row first.
+      const src = (h - 1 - y) * w;
+      for (let x = 0; x < w; x++) {
+        const o = (src + x) * 4;
+        out[y * w + x] = Math.min(FAR, ((raw[o] + raw[o + 1] / 255) / 255) * FAR);
+      }
+    }
+    return out;
+  }
+
+  /** Where the drop is (for the aura frame and tests). */
+  get descentState(): { phase: DescentPhase; altitude: number; speed: number; untilLand: number; count: number } {
+    const d = this.descent;
+    return { phase: d.phase, altitude: d.altitude, speed: d.speed, untilLand: d.untilLand, count: d.count };
   }
 
   /** Virtual joystick input, -1..1 (x right, y forward). */
@@ -218,6 +333,7 @@ export class World {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     if (this.isTypingTarget(e)) return;
+    if (this.descent.falling && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.code !== "KeyM" && e.code !== "KeyN") this.descent.skip();
     if (KEY_INTERACT.has(e.code)) {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if ((e.code === "Enter" || e.code === "Space") && (tag === "BUTTON" || tag === "A")) return;
@@ -251,6 +367,10 @@ export class World {
   };
 
   private onPointerDown = (e: PointerEvent): void => {
+    if (this.descent.falling) {
+      this.descent.skip();
+      return;
+    }
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 2) return;
     if (this.pointer && this.pointer.id !== e.pointerId) return; // one look finger
     this.pointer = { id: e.pointerId, type: e.pointerType, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, t: performance.now(), moved: false };
@@ -320,6 +440,7 @@ export class World {
   }
 
   private look(dyaw: number, dpitch: number): void {
+    if (this.descent.falling) return; // the fall owns the view
     this.yaw += dyaw;
     this.pitch = THREE.MathUtils.clamp(this.pitch + dpitch, PITCH_MIN, PITCH_MAX);
     this.lookedThisFrame = true;
@@ -328,6 +449,7 @@ export class World {
 
   /** Tap on an interactable: open it if in reach, else walk next to it. Tap on ground: walk there. */
   handleTap(clientX: number, clientY: number): void {
+    if (this.descent.locksMove) return;
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
@@ -385,6 +507,7 @@ export class World {
   }
 
   interact(): void {
+    if (this.descent.locksMove) return;
     if (this.targeted) this.callbacks.onInteract(this.targeted);
   }
 
@@ -507,6 +630,11 @@ export class World {
   update(dt: number, t: number): void {
     if (this.disposed) return;
     let moved = false;
+    if (this.descent.update(dt, this.canvas.height / 2)) {
+      this.fx.landed();
+      this.callbacks.onLand?.();
+    }
+    const held = this.descent.locksMove; // still finding their feet after the drop
 
     // Keyboard turning
     let turn = 0;
@@ -514,14 +642,14 @@ export class World {
       if (KEY_TURN_LEFT.has(k)) turn += 1;
       else if (KEY_TURN_RIGHT.has(k)) turn -= 1;
     }
-    if (turn !== 0) this.look(turn * TURN_SPEED * dt, 0);
+    if (turn !== 0 && !held) this.look(turn * TURN_SPEED * dt, 0);
 
-    const [ix, iz] = this.inputVector();
+    const [ix, iz] = held ? [0, 0] : this.inputVector();
     if (ix !== 0 || iz !== 0) {
       const speed = WALK_SPEED * Math.min(1, Math.hypot(ix, iz));
       moved = this.tryMove(ix * speed * dt, iz * speed * dt);
       this.heading += shortestAngle(this.heading, Math.atan2(ix, iz)) * Math.min(1, 12 * dt);
-    } else if (this.path && this.path.length) {
+    } else if (this.path && this.path.length && !held) {
       const target = this.path[0];
       const dx = target.x - this.position.x;
       const dz = target.z - this.position.z;
@@ -577,6 +705,7 @@ export class World {
     this.zoom += (wantZoom - this.zoom) * (this.opts.reducedMotion ? 1 : Math.min(1, 6 * dt));
 
     this.player.root.position.copy(this.position);
+    if (this.descent.cameraActive) this.player.root.position.y = Math.max(0, this.descent.altitude - EYE_HEIGHT);
     this.player.root.rotation.y = this.heading;
     this.animatePlayer(dt, t);
 
@@ -593,7 +722,7 @@ export class World {
     if (this.moving) {
       // A foot lands at each full stride (|sin| = 1), twice per cycle.
       const stride = Math.floor(this.walkPhase / Math.PI + 0.5);
-      this.walkPhase += dt * 10;
+      this.walkPhase += dt * STRIDE_RATE;
       if (Math.floor(this.walkPhase / Math.PI + 0.5) !== stride) this.callbacks.onStep();
       const s = Math.sin(this.walkPhase);
       p.legL.rotation.x = s * 0.7;
@@ -616,11 +745,19 @@ export class World {
   }
 
   private applyCamera(): void {
-    const kick = this.fx.shakeOffset(); // a small jolt after a cut at the dojo stand
-    this.camera.position.set(this.position.x + kick.x, EYE_HEIGHT + this.bob + kick.y, this.position.z);
-    this.camera.rotation.set(this.pitch, this.yaw + Math.PI, 0);
     const base = this.camera.aspect < 1 ? BASE_FOV_PORTRAIT : BASE_FOV_LANDSCAPE;
-    const fov = base * this.zoom;
+    let fov = base * this.zoom;
+    if (this.descent.cameraActive) {
+      // The drop owns the camera until the ronin stands up.
+      const p = this.descent.pose(this.yaw, this.pitch, this.pose);
+      this.camera.position.set(this.position.x + p.x, p.y, this.position.z + p.z);
+      this.camera.rotation.set(p.pitch, p.yaw + Math.PI, p.roll);
+      fov = Math.min(150, base * p.fov) * this.zoom;
+    } else {
+      const kick = this.fx.shakeOffset(); // a small jolt after a cut at the dojo stand
+      this.camera.position.set(this.position.x + kick.x, EYE_HEIGHT + this.bob + kick.y, this.position.z);
+      this.camera.rotation.set(this.pitch, this.yaw + Math.PI, 0);
+    }
     if (Math.abs(fov - this.appliedFov) > 0.01) {
       this.appliedFov = fov;
       this.camera.fov = fov;
@@ -682,6 +819,7 @@ export class World {
     this.canvas.removeEventListener("pointercancel", this.onPointerCancel);
     this.canvas.removeEventListener("dblclick", this.onDblClick);
     document.removeEventListener("pointerlockchange", this.onLockChange);
+    this.descent.dispose();
     this.fx.dispose();
     this.build.dispose();
     for (const m of Object.values(this.materials)) m.dispose();

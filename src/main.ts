@@ -19,6 +19,9 @@ import { createPanels } from "./ui/panels";
 import { createMinimap } from "./ui/minimap";
 import { createPortfolio } from "./ui/portfolio";
 import { createWelcome, type Welcome } from "./ui/welcome";
+import { createAura } from "./ui/aura";
+import { blockShift } from "./ui/blockShift";
+import { pixelShift, preparePixelShift, type ShiftDirection } from "./ui/pixelShift";
 import { LANDMARKS, ZONE_BY_ID, ZONE_ENTRY, zoneAt } from "./world/map";
 import { PixelRenderer } from "./world/render";
 import { World } from "./world/scene";
@@ -76,6 +79,16 @@ function wantsWelcome(): boolean {
   const w = q.get("welcome");
   if (w === "0" || w === "1") return w === "1";
   return !TEST_MODE && !q.has("open");
+}
+
+/**
+ * Entering the world drops you in from the sky. On by default after the
+ * welcome screen (off in test builds); ?drop=0|1 overrides, and ?drop=1 with
+ * no welcome screen drops in straight away.
+ */
+function dropParam(): boolean | null {
+  const d = new URLSearchParams(location.search).get("drop");
+  return d === "1" ? true : d === "0" ? false : null;
 }
 
 /** Data from content/. Test builds (`vite build --mode test`) accept ?patch=<json> to override top-level keys. */
@@ -174,6 +187,9 @@ async function boot(): Promise<void> {
     world.setDialogLeft(centred ? el.getBoundingClientRect().left : null);
   };
 
+  const aura = createAura();
+  const zoneHere = () => zoneAt(world.position.x, world.position.z);
+
   const world = new World(
     data,
     canvas,
@@ -219,6 +235,17 @@ async function boot(): Promise<void> {
       onMove: () => panels.close(),
       onLockChange: (locked) => hud.showHint(locked ? "Mouse locked · click to use · Esc to release" : null, 3500),
       onStep: () => sfx.step(world.position.x, world.position.z),
+      onLand: () => {
+        const zone = zoneHere();
+        aura.land(zone?.name ?? "District");
+        sfx.land();
+        // The HUD comes back as you stand (not on the impact frame), then the zone is named.
+        window.setTimeout(() => document.body.classList.remove("descending"), 450);
+        window.setTimeout(() => {
+          if (zone) hud.showToast(zone.kanji, zone.name);
+          showControlsHint();
+        }, 750);
+      },
     },
     { reducedMotion, touch, dimmed },
   );
@@ -271,21 +298,62 @@ async function boot(): Promise<void> {
   const btnMode = document.getElementById("btn-mode") as HTMLButtonElement;
   const ICON_GRID = `<svg class="btn-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect class="mode-grid" x="3" y="3" width="6" height="6" rx="1"/><rect class="mode-grid" x="11" y="3" width="6" height="6" rx="1"/><rect class="mode-grid" x="3" y="11" width="6" height="6" rx="1"/><rect class="mode-grid" x="11" y="11" width="6" height="6" rx="1"/></svg>`;
   const ICON_CUBE = `<svg class="btn-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 L18 6.5 V13.5 L10 18 L2 13.5 V6.5 Z"/><path d="M10 18 V11"/><path d="M18 6.5 L10 11 L2 6.5"/></svg>`;
+  /** True while the world is breaking into blocks or assembling from them. */
+  let shifting = false;
+  /** The world as it looks right now: render a frame and copy it (the drawing buffer is only valid in this task). */
+  const snapshotWorld = (): HTMLCanvasElement => {
+    pixel.render(world.scene, world.camera, 0, performance.now(), false);
+    const src = pixel.renderer.domElement;
+    const copy = document.createElement("canvas");
+    copy.width = src.width;
+    copy.height = src.height;
+    copy.getContext("2d")?.drawImage(src, 0, 0);
+    return copy;
+  };
+  /** Back to the world: the page goes, the world carries on and is heard again. */
+  const showWorld = (): void => {
+    portfolio.hide();
+    sfx.unmuteWorld();
+  };
+  /** The switch picture: the world's things break into blocks that become the page (a simple block scatter without WebGL). */
+  const runShift = (direction: ShiftDirection, snapshot: HTMLCanvasElement, onDone: () => void): void => {
+    let depth: Float32Array | null = null;
+    try {
+      depth = world.depthSnapshot(pixel.renderer, snapshot.width, snapshot.height);
+    } catch {
+      /* group by patches instead */
+    }
+    if (!pixelShift({ direction, world: snapshot, depth, pixelSize: pixel.pixelSize, page: portfolio.el, onDone })) blockShift({ direction, snapshot, onDone });
+  };
+  // World ⇄ portfolio: the things in the world break apart into blocks of
+  // pixels that become the page; on the way back the page builds the world.
   const toggleMode = (): void => {
-    if (welcome?.isOpen()) return;
+    if (welcome?.isOpen() || shifting || world.descent.cameraActive) return;
+    const motion = !reducedMotion;
+    sfx.shift(motion);
     if (portfolio.isOpen()) {
-      portfolio.hide();
       btnMode.innerHTML = ICON_GRID;
       btnMode.setAttribute("aria-label", "Portfolio view");
-      sfx.unmuteWorld();
+      if (!motion) {
+        showWorld();
+        return;
+      }
+      shifting = true;
+      runShift("in", snapshotWorld(), () => {
+        showWorld();
+        shifting = false;
+      });
     } else {
       panels.close();
       world.unlock();
+      const snapshot = motion ? snapshotWorld() : null;
       portfolio.show();
       btnMode.innerHTML = ICON_CUBE;
       btnMode.setAttribute("aria-label", "World view");
       sfx.muteWorld();
-      sfx.tick();
+      if (!snapshot) return;
+      shifting = true;
+      runShift("out", snapshot, () => (shifting = false));
     }
   };
   btnMode.addEventListener("click", toggleMode);
@@ -300,6 +368,15 @@ async function boot(): Promise<void> {
   hud.onStick((x, y) => world.setStick(x, y));
   const showControlsHint = (): void =>
     hud.showHint(touch ? "Drag to look · tap to walk · joystick to move" : "Drag to look · WASD to walk · double-click to lock the mouse", 7000);
+
+  /** Drop in from the sky (false when it does not play: reduced motion or switched off). */
+  const startDrop = (): boolean => {
+    if (!world.descend()) return false;
+    aura.start(zoneHere()?.name ?? "District");
+    document.body.classList.add("descending");
+    sfx.drop(world.descentState.untilLand);
+    return true;
+  };
 
   let welcome: Welcome | null = null;
   if (wantsWelcome()) {
@@ -323,15 +400,17 @@ async function boot(): Promise<void> {
         sfx.stopTheme();
         sfx.enter();
         sfx.startAmbient();
+        // The landing names the zone and shows the controls.
+        if ((dropParam() ?? !TEST_MODE) && startDrop()) return;
         showControlsHint();
         // Name the zone you stand in once the cut has cleared.
         window.setTimeout(() => {
-          const zone = zoneAt(world.position.x, world.position.z);
+          const zone = zoneHere();
           if (zone) hud.showToast(zone.kanji, zone.name);
         }, 500);
       },
     });
-  } else showControlsHint();
+  } else if (!(dropParam() === true && startDrop())) showControlsHint();
 
   /** Behind the welcome screen: a slow look across the crossroads from the dojo steps, swaying between moon and sun. */
   const establishingShot = (t: number): void => {
@@ -358,6 +437,13 @@ async function boot(): Promise<void> {
   window.addEventListener("resize", onResize);
   window.visualViewport?.addEventListener("resize", onResize);
   onResize();
+  // Get the switch's WebGL overlay ready while nothing is happening, so the first switch does not stall.
+  window.setTimeout(preparePixelShift, 2500);
+  // Behind the boot screen: draw the view from the sky once so the drop starts without a stall.
+  world.prewarmDrop((cam) => {
+    pixel.renderer.compile(world.scene, cam);
+    pixel.render(world.scene, cam, 16, performance.now(), false);
+  });
 
   if (TEST_MODE) {
     // Hooks for the browser test harness.
@@ -385,12 +471,20 @@ async function boot(): Promise<void> {
     if (!running) return;
     const dtMs = now - last;
     last = now;
-    const dt = Math.min(0.05, dtMs / 1000);
+    // The portfolio page covers the world: let it rest (it resumes where it was).
+    if (portfolio.isOpen()) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    // The first frame can be stamped before boot finished (a long task held it up), so
+    // dtMs can be negative; a negative step would wind every decaying timer back up.
+    const dt = Math.min(0.05, Math.max(0, dtMs / 1000));
     const t = (now - start) / 1000;
     world.update(dt, t);
     const welcoming = welcome?.isOpen() ?? false;
     if (welcoming) establishingShot(t);
-    pixel.render(world.scene, world.camera, dtMs, now);
+    if (aura.active) aura.update(world.descentState);
+    pixel.render(world.scene, world.camera, dtMs, now, !world.descent.cameraActive);
     const daylight = world.fx.daylight;
     // Behind the welcome screen you hear the crossroads, where the camera is.
     // In portfolio mode, skip world SFX (ambient beds, one-shots) — only the music plays.
