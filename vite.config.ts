@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig, type Plugin } from "vite";
-import { parseWriteup } from "./src/writeups";
+import { parseChest, parseWriteup } from "./src/writeups";
 
 /** Every non-ASCII character in the site's own files: the glyphs its fonts must cover. */
 function usedCharacters(): Set<number> {
@@ -74,10 +74,11 @@ function writeups(): Plugin {
     enforce: "pre",
     transform(code, id) {
       const path = id.split("?")[0].replace(/\\/g, "/");
-      if (!/\/content\/archive\/[^/]+\.md$/.test(path)) return null;
+      const area = /\/content\/(archive|cave)\/[^/]+\.md$/.exec(path)?.[1];
+      if (!area) return null;
       const file = path.slice(path.lastIndexOf("/content/") + 1);
       try {
-        return { code: `export default ${JSON.stringify(parseWriteup(code, file))};`, map: null };
+        return { code: `export default ${JSON.stringify((area === "cave" ? parseChest : parseWriteup)(code, file))};`, map: null };
       } catch (e) {
         this.error(e instanceof Error ? e.message : String(e));
       }
