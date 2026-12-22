@@ -12,13 +12,14 @@ Everything the world shows lives here, one folder per area. To add something, dr
 | `archive/images/` | Scroll Archive | a picture used in a write-up | shown inside the write-up |
 | `forge/` | Forge | one tool or project (`.ts`) | an item on a workbench with a screen showing its picture (6 benches) |
 | `forge/images/` | Forge | a tool's picture | the bench screen, the tool dialog, the list thumbnail |
-| `sealed/` | Sealed Districts | one goal (`.ts`) | the first three files are the three gates |
+| `cave/` | Hidden Cave | one link or write-up (`.md`) | an enchanted chest floating in the cave (7 pedestals); it opens to show the text and a button to the link |
+| `cave/images/` | Hidden Cave | a picture used in a chest | shown inside the chest |
 
 The koi pond at the crossroads and the informant there need no files: the informant's lines are worked out from everything above.
 
 ## Adding an entry
 
-1. Open the folder, copy its `_template` file, and rename the copy. Use a date prefix in `shrine/` and `archive/` (`2026-11-20-short-name.md`) and a number prefix in `forge/` and `sealed/` (`5-short-name.ts`).
+1. Open the folder, copy its `_template` file, and rename the copy. Use a date prefix in `shrine/` and `archive/` (`2026-11-20-short-name.md`) and a number prefix in `forge/` and `cave/` (`5-short-name`).
 2. Fill it in. Unknown text is `""`, unknown numbers are `null`; both show as `—`.
 3. Commit and push. `npm run build` checks every file and names the file and line if something is wrong.
 
@@ -45,6 +46,32 @@ code blocks between ``` lines, and pictures: ![what it shows](screenshot.png)
 
 Pictures: put the file in `archive/images/` and write its file name, or use a full web address.
 
+## Chests (`cave/*.md`)
+
+The cave is for links and write-ups worth keeping: yours, or those of people you learn from.
+
+The quick way is a file with only a link in it. The chest is named after the file (`5-great-post.md` becomes "Great post"):
+
+```
+https://example.com/great-post
+```
+
+The full way adds a title, the author, a date, tags, and your notes or the whole write-up in Markdown:
+
+```
+---
+title: A great post
+by: Whoever wrote it
+url: https://example.com/great-post
+date: 2026-11-20
+tags: agents, prompt-injection
+---
+
+Why it is worth reading, or the write-up itself.
+```
+
+Every line may be left empty. Credit the author, and link to someone else's work rather than copying it whole unless they allow it.
+
 ## Tool pictures (`forge/*.ts`, field `image`)
 
 - `image: "my-tool.png"` – a picture you dropped into `forge/images/` (png, jpg, gif, webp, avif or svg).
@@ -63,6 +90,6 @@ Shown as a red hologram on the welcome screen, on the holographic ID card over t
 
 - Entries are listed in filename order. Numbers compare naturally, so `10-…` comes after `9-…`.
 - Files starting with `_` are ignored. That is how the templates stay off the site.
-- If there are more entries than stands, shelves, benches or gates, the extra ones still show in the area's dialog and in the Index.
+- If there are more entries than stands, shelves, benches or pedestals, the extra ones still show in the area's dialog and in the Index.
 - Entries marked `DUMMY` are sample data so the world looks populated. Replace or delete them.
 - Do not put undisclosed vulnerability details here. The deployed site may be public even though the repo is private.

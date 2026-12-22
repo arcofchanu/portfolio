@@ -6,7 +6,7 @@
 //  a missing field or a misspelt key fails `npm run build` and names the line.
 // ============================================================================
 
-import type { Goal, Gsa, Operator, Tool, Win } from "../src/types";
+import type { Gsa, Operator, Tool, Win } from "../src/types";
 
 /** content/dojo/operator.ts: the operator card in the dojo and the HUD. */
 export const operator = (o: Operator): Operator => o;
@@ -25,5 +25,8 @@ export const win = (w: Win): Win => w;
 /** content/forge/*.ts: one workbench item per file. `image` is optional. */
 export const tool = (t: Tool): Tool => t;
 
-/** content/sealed/*.ts: one goal per file; the first three files are the three gates. */
-export const goal = (g: Goal): Goal => g;
+/**
+ * content/sealed/ is no longer shown in the world: the cave (content/cave/,
+ * Markdown files) took its place. This only keeps old goal files valid.
+ */
+export const goal = <T extends { title: string; note: string; done: boolean; doneDate: string }>(g: T): T => g;
