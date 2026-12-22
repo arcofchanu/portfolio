@@ -8,9 +8,10 @@
  */
 
 import * as THREE from "three";
+import { Atmosphere } from "./atmosphere";
 import { PALETTE, buildCat, buildDrone, type Cat, type Drone, type Materials, type WorldBuild } from "./build";
 import { KoiPond } from "./koi";
-import { LANDMARKS, POND, ZONE_BY_ID, pointInPolygon, pondOutline, type Pt, type WalkGrid } from "./map";
+import { groundY, LANDMARKS, POND, ZONE_BY_ID, pointInPolygon, pondOutline, type Pt, type WalkGrid } from "./map";
 import type { Quality } from "./render";
 
 /** Open water of the koi pond, where falling petals come to rest and float. */
@@ -45,7 +46,7 @@ const MOON_DIR = new THREE.Vector3(Math.sin(Math.PI + 0.38) * Math.cos(0.55), Ma
 const SUN_DIR = new THREE.Vector3(Math.sin(Math.PI - 0.45) * Math.cos(0.42), Math.sin(0.42), Math.cos(Math.PI - 0.45) * Math.cos(0.42)).normalize();
 
 /** Light, fog and sky at deepest night (daylight 0) and in full day (daylight 1); everything between is a blend. */
-const NIGHT = { ambient: 0.8, hemi: 0.6, key: 0.85, fogNear: 28, fogFar: 82 };
+const NIGHT = { ambient: 1.05, hemi: 0.9, key: 0.85, fogNear: 28, fogFar: 82 };
 const DAY = { ambient: 2.2, hemi: 1.6, key: 2.6, fogNear: 34, fogFar: 100 };
 const SKY_COLORS = {
   fog: [new THREE.Color(0x0e0e10), new THREE.Color(0xa9acb1)],
@@ -261,6 +262,7 @@ export class Fx {
   readonly drone: Drone;
   readonly cat: Cat;
   readonly koi: KoiPond;
+  readonly atmosphere: Atmosphere;
   /** Cuts made at the dojo stand this visit (diagnostics and tests). */
   cutCount = 0;
   /** Seconds into the current cut, or -1 when the roll stands whole. */
@@ -380,9 +382,10 @@ export class Fx {
     // Koi sit inside the raised pond, so they get no ground reflection.
     this.koi = new KoiPond({ reducedMotion: this.reducedMotion });
     scene.add(this.koi.group);
+    this.atmosphere = new Atmosphere(scene, { reducedMotion: this.reducedMotion });
     for (const rig of build.rigs) {
       rig.apply(0, 0);
-      this.registerMirror(rig.root);
+      if (!rig.noMirror) this.registerMirror(rig.root);
       this.rigState.set(rig.id, { t: 0, target: 0, hover: 0, hoverTarget: 0 });
     }
 
@@ -511,21 +514,39 @@ export class Fx {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() } },
+      uniforms: { uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uTime: { value: 0 }, uDark: { value: 1 } },
       vertexShader: /* glsl */ `
-        varying float vUp;
+        varying vec3 vDir;
         void main() {
-          vUp = normalize(position).y;
+          vDir = position;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uHorizon;
         uniform vec3 uZenith;
-        varying float vUp;
+        uniform float uTime;
+        uniform float uDark;
+        varying vec3 vDir;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
         void main() {
-          float h = smoothstep(0.0, 0.7, abs(vUp));
-          gl_FragColor = vec4(mix(uHorizon, uZenith, h), 1.0);
+          vec3 dir = normalize(vDir);
+          float up = abs(dir.y);
+          vec3 col = mix(uHorizon, uZenith, smoothstep(0.0, 0.7, up));
+          // At night the city's neon stains the haze behind the skyline.
+          col += vec3(0.16, 0.008, 0.012) * pow(1.0 - up, 5.0) * uDark;
+          // Slow bands of cloud, in flat steps like the rest of the pixel art.
+          vec2 p = dir.xz / (up + 0.22) * vec2(0.9, 1.7) + vec2(uTime * 0.012, 0.0);
+          float n = 0.6 * noise(p) + 0.28 * noise(p * 2.3 + 7.0) + 0.12 * noise(p * 5.1 + 3.0);
+          float cloud = floor(smoothstep(0.5, 0.78, n) * 4.0 + 0.5) / 4.0 * smoothstep(0.04, 0.22, up);
+          col += mix(vec3(0.11, 0.11, 0.105), vec3(0.030, 0.007, 0.010), uDark) * cloud;
+          gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }
       `,
@@ -661,7 +682,9 @@ export class Fx {
   private updateSky(dt: number, t: number): void {
     this.sky.position.copy(this.cameraRef);
     this.starMat.uniforms.uTime.value = t;
+    this.atmosphere.update(t, this.renderer.domElement.height / 2);
     if (this.reducedMotion) return;
+    this.domeMat.uniforms.uTime.value = t;
 
     this.nextShoot -= dt;
     if (this.nextShoot <= 0) {
@@ -1148,6 +1171,8 @@ export class Fx {
     const dark = 1 - d;
     for (const g of this.build.glows) g.material.opacity = g.base * (1 - 0.85 * d);
     this.starMat.uniforms.uDark.value = dark * dark;
+    this.domeMat.uniforms.uDark.value = dark;
+    this.atmosphere.setDark(dark);
     this.stars.visible = d < 0.99;
     this.moonSprite.material.opacity = dark;
     this.halo.material.opacity = 0.32 * dark;
@@ -1244,7 +1269,10 @@ export class Fx {
     // so it drifts in and out of frame as you turn.
     const tx = player.position.x + fx * 2.8 - fz * 1.6;
     const tz = player.position.z + fz * 2.8 + fx * 1.6;
-    const ty = 2.7 + (this.reducedMotion ? 0 : Math.sin(t * 2.1) * 0.12);
+    const below = groundY(player.position.x, player.position.z);
+    // Nothing reflects underground: the mirrored street would hang inside the cave.
+    this.dynMirror.visible = this.quality === "high" && below === 0;
+    const ty = below + 2.7 + (this.reducedMotion ? 0 : Math.sin(t * 2.1) * 0.12);
     if (this.dronePos.lengthSq() === 0) this.dronePos.set(tx, ty, tz);
     const k = 1 - Math.exp(-1.6 * dt);
     this.dronePos.x += (tx - this.dronePos.x) * k;
@@ -1321,6 +1349,7 @@ export class Fx {
     this.petals.geometry.dispose();
     (this.petals.material as THREE.Material).dispose();
     this.koi.dispose();
+    this.atmosphere.dispose();
     this.motes.geometry.dispose();
     this.moteMat.dispose();
     this.fireflies.geometry.dispose();

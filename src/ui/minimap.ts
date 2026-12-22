@@ -1,10 +1,11 @@
 /**
  * The minimap in the corner of the HUD: the district north up, the section
  * you are in highlighted, you as a dot with a facing line. Clicking it opens
- * the full map (the direction board's dialog) from anywhere.
+ * the full map (the direction board's dialog) from anywhere. Sections start
+ * unlit; each lights up the first time you set foot in it.
  */
 
-import { zoneAt } from "../world/map";
+import { ZONES, zoneAt, type ZoneId } from "../world/map";
 import { districtMap } from "./districtMap";
 
 export interface Minimap {
@@ -22,7 +23,11 @@ export function createMinimap(hud: HTMLElement, onOpen: () => void): Minimap {
   const kanji = document.createElement("span");
   kanji.className = "kanji";
   kanji.textContent = "地図";
-  caption.append(kanji, document.createTextNode("Map"));
+  const count = document.createElement("span");
+  count.className = "minimap-count";
+  count.textContent = `0 of ${ZONES.length} found`;
+  caption.append(kanji, count);
+  const found = new Set<ZoneId>();
   const m = districtMap({ names: false, marker: 1.9 });
   root.append(caption, m.svg);
   hud.append(root);
@@ -38,7 +43,12 @@ export function createMinimap(hud: HTMLElement, onOpen: () => void): Minimap {
       if (Math.abs(x - last.x) < 0.05 && Math.abs(z - last.z) < 0.05 && Math.abs(yaw - last.yaw) < 0.02) return;
       last = { x, z, yaw };
       m.setHere(x, z, yaw);
-      m.setCurrent(zoneAt(x, z)?.id ?? null);
+      const zone = zoneAt(x, z)?.id ?? null;
+      m.setCurrent(zone);
+      if (!zone || found.has(zone)) return;
+      found.add(zone);
+      m.setFound(zone);
+      count.textContent = found.size === ZONES.length ? "All found" : `${found.size} of ${ZONES.length} found`;
     },
   };
 }

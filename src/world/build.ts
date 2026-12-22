@@ -16,6 +16,10 @@ import type { Progress } from "../types";
 import { defaultToolCanvas, loadToolImage } from "../toolImage";
 import { defaultPortraitCanvas, hologram, loadPortrait } from "../portrait";
 import {
+  CAVE,
+  CAVE_HEART,
+  caveOutline,
+  groundY,
   BRIDGE,
   BUILDINGS,
   CANAL,
@@ -81,7 +85,8 @@ export type InteractKind =
   | { kind: "scrolls"; index?: number }
   /** index selects one tool (a specific bench). */
   | { kind: "forge"; index?: number }
-  | { kind: "gate"; index: number }
+  /** index selects one chest in the cave; omitted lists all. */
+  | { kind: "chests"; index?: number }
   | { kind: "informant" }
   /** One step of the operator's path (a hanging scroll on the dojo's back wall). */
   | { kind: "path"; index: number }
@@ -112,7 +117,7 @@ export interface Interactable {
   box: THREE.Box3;
   /** Where to walk to before opening (tap-to-move). */
   approach: Pt;
-  /** Optional smaller volume used for taps only (e.g. an open gate's lintel, so taps pass through the opening). */
+  /** Optional smaller volume used for taps only (taps elsewhere pass through). */
   tapBox?: THREE.Box3;
   /** Point the view settles on while inspecting; defaults to the box centre. */
   focus?: THREE.Vector3;
@@ -174,9 +179,8 @@ export interface WorldBuild {
   /** Ripple layer on the koi pond (drifted by fx). */
   pondRipple: THREE.Texture;
   sakura: THREE.Vector3;
-  gateOpen: boolean[];
   /** How many physical slots are filled (capped by the slot count). */
-  slotCounts: { blades: number; shelves: number; benches: number };
+  slotCounts: { blades: number; shelves: number; benches: number; chests: number };
   /** Screen on each filled workbench, showing the tool's picture (or the default). */
   toolScreens: { index: number; state: "default" | "loading" | "image" }[];
   /** The operator's portrait on the dojo's holographic ID card (the default ronin until a picture loads). */
@@ -195,6 +199,8 @@ export interface WorldBuild {
 export interface Rig {
   id: string;
   root: THREE.Group;
+  /** Set for props below street level, which the wet ground must not reflect. */
+  noMirror?: boolean;
   /** Apply an eased open amount (0..1) and a hover glow amount (0..1). */
   apply(open: number, hover: number): void;
   /** Optional idle motion, run every frame before apply (skipped under reduced motion). */
@@ -690,6 +696,14 @@ function createMaterials() {
     rimStone: lambert(0x3a3a40),
     lantern: basic(PALETTE.bone),
     lanternRed: basic(PALETTE.red),
+    /** Festival lanterns on the wires: lit paper, warmer than the neon. */
+    lanternWarm: basic(0xff8a3c),
+    /** Cave rock, inside (drawn on both faces; no haze underground) and the hill over it. */
+    caveRock: lambert(0x5c474e, { side: THREE.DoubleSide, fog: false }),
+    caveHill: lambert(0x26262b, { side: THREE.DoubleSide }),
+    crystal: lambert(0xc01208, { emissive: 0x8a0500 }),
+    chestWood: lambert(0x5a2418, { emissive: 0x180603 }),
+    gold: lambert(0xd8a040, { emissive: 0x4a2c08 }),
     glow: glowMaterial(0.18),
     glowSoft: glowMaterial(0.1),
   };
@@ -1054,11 +1068,23 @@ function buildGrounds(c: Ctx): void {
   for (const t of Object.values(tex)) c.disposables.push(t);
 
   // Base plane under everything so gaps between zones read as dark wet earth.
-  const base = groundPlane(c, { x0: WORLD.minX - 40, z0: WORLD.minZ - 40, x1: WORLD.maxX + 40, z1: WORLD.maxZ + 40 }, tex.cracked, -0.03, 0.9, 3);
-  base.renderOrder = 0;
+  // Laid in strips around the two places where the cave opens it: the steps and the chamber.
+  const west = WORLD.minX - 40;
+  const north = WORLD.minZ - 40;
+  const east = WORLD.maxX + 40;
+  const south = WORLD.maxZ + 40;
+  const strips: Rect[] = [
+    { x0: west, z0: north, x1: east, z1: 14 },
+    { x0: west, z0: 32, x1: east, z1: south },
+    { x0: west, z0: 14, x1: CAVE.x0, z1: 32 },
+    { x0: CAVE.x0, z0: 14, x1: 31.5, z1: CAVE.z0 },
+    { x0: CAVE.x0, z0: CAVE.z1, x1: 31.5, z1: 32 },
+    { x0: 45, z0: 14, x1: east, z1: 32 },
+  ];
+  for (const s of strips) groundPlane(c, s, tex.cracked, -0.03, 0.9, 3).renderOrder = 0;
 
   for (const z of ZONES) {
-    if (z.id === "arena") continue; // built with the canal below
+    if (z.id === "arena" || z.id === "cave") continue; // built with the canal below, and in buildCave
     groundPlane(c, z.rect, tex[z.ground]);
   }
   groundPlane(c, ZONE_BY_ID.arena.rect, tex.paving);
@@ -1265,6 +1291,30 @@ function buildCrossroads(c: Ctx): void {
   cable(-13, 5.2, -8, 13, 5.6, -8);
   cable(-13, 4.8, 6, 13, 5.1, 7);
   cable(-13, 5.4, -5, -13, 4.9, 6);
+
+  // Festival lanterns strung along the cables (merged with everything else, glow included).
+  const garland = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, n: number): void => {
+    cable(x0, y0, z0, x1, y1, z1);
+    for (let i = 1; i <= n; i++) {
+      const t = i / (n + 1);
+      // Hang from the cable's three straight pieces, not the ideal curve.
+      const k = Math.min(2, Math.floor(t * 3));
+      const sag = (u: number): number => -0.7 * Math.sin(Math.PI * u);
+      const drop = sag(k / 3) + (sag((k + 1) / 3) - sag(k / 3)) * (t * 3 - k);
+      const x = x0 + (x1 - x0) * t;
+      const y = y0 + (y1 - y0) * t + drop;
+      const z = z0 + (z1 - z0) * t;
+      const red = i % 3 === 0;
+      const r = red ? 0.24 : 0.19;
+      B.box(M.onyx, 0.03, 0.16, 0.03, x, y - 0.16, z);
+      B.cyl(M.onyx, r * 0.6, 0.05, x, y - 0.2, z, 6);
+      B.cyl(red ? M.lanternRed : M.lanternWarm, r, 0.38, x, y - 0.58, z, 8);
+      B.cyl(M.onyx, r * 0.6, 0.05, x, y - 0.63, z, 6);
+      B.ico(M.glowSoft, 0.5, x, y - 0.4, z);
+    }
+  };
+  garland(-13, 5.5, -7.2, 13, 5.2, 6.2, 11);
+  garland(-13, 5.0, 5.6, 13, 5.7, -7.2, 11);
 }
 
 /**
@@ -2342,111 +2392,334 @@ function buildForge(c: Ctx): void {
   }
 }
 
-function buildSealed(c: Ctx): void {
-  const { B, M, progress } = c;
-  const r = ZONE_BY_ID.sealed.rect;
-  const wallX = 38.5;
-  const H = 2.6;
-
-  // Back wall and outer walls of the yards
-  B.box(M.charcoal, 0.5, H, r.z1 - r.z0, 44.5, 0, (r.z0 + r.z1) / 2);
-  B.box(M.stone, 6.2, 2.2, 0.5, 41.5, 0, 14.0);
-  B.box(M.stone, 6.2, 2.2, 0.5, 41.5, 0, 32.0);
-  B.box(M.stone, 6.2, 2.2, 0.5, 41.5, 0, 20.0);
-  B.box(M.stone, 6.2, 2.2, 0.5, 41.5, 0, 26.0);
-  // Forecourt fence (north/south edges)
-  for (const z of [r.z0, r.z1]) {
-    B.box(M.steel, 16, 0.04, 0.04, 30, 1.1, z);
-    for (let x = 22.5; x < 38; x += 3) B.box(M.onyx, 0.1, 1.3, 0.1, x, 0, z);
+/**
+ * A rocky dome: rings that start on a rounded-square outline and close in on
+ * the round hole at the top (the oculus), with every vertex knocked about.
+ * Faces for which `skip` is true are left out (the way in).
+ */
+function rockDome(
+  c: Ctx,
+  mat: THREE.Material,
+  s: { x: number; z: number; rx: number; rz: number; y: number; h: number; rough: number; seed: number },
+  skip: (x: number, y: number, z: number) => boolean,
+): void {
+  const SEG = 64;
+  const RINGS = 10;
+  const rnd = mulberry32(s.seed);
+  const v: THREE.Vector3[][] = [];
+  for (let j = 0; j <= RINGS; j++) {
+    const a = ((j / RINGS) * Math.PI) / 2;
+    const close = 1 - Math.pow(Math.max(0, Math.cos(a)), 0.7);
+    const row: THREE.Vector3[] = [];
+    for (let i = 0; i < SEG; i++) {
+      const t = (i / SEG) * Math.PI * 2;
+      const edge = caveOutline(t, s.x, s.z, s.rx, s.rz);
+      const last = j === RINGS;
+      const out = last ? 1 : 1 + rnd() * s.rough;
+      row.push(
+        new THREE.Vector3(
+          THREE.MathUtils.lerp(s.x + (edge.x - s.x) * out, CAVE_HEART.x + Math.cos(t) * OCULUS_R, close),
+          s.y + s.h * Math.sin(a) + (last || j === 0 ? 0 : (rnd() - 0.5) * 0.45),
+          THREE.MathUtils.lerp(s.z + (edge.z - s.z) * out, CAVE_HEART.z + Math.sin(t) * OCULUS_R, close),
+        ),
+      );
+    }
+    v.push(row);
   }
-  c.grid.block({ x0: 22, z0: 14, x1: 38, z1: 15 });
-  c.grid.block({ x0: 22, z0: 31, x1: 38, z1: 32 });
-
-  // Grid: wall column + yard rows blocked; yards re-opened per goal below.
-  c.grid.block({ x0: 38, z0: 14, x1: 39, z1: 32 });
-  c.grid.block({ x0: 39, z0: 14, x1: 45, z1: 15 });
-  c.grid.block({ x0: 39, z0: 19, x1: 45, z1: 21 });
-  c.grid.block({ x0: 39, z0: 25, x1: 45, z1: 27 });
-  c.grid.block({ x0: 39, z0: 31, x1: 45, z1: 32 });
-
-  SLOTS.gates.forEach((g, k) => {
-    const goal = progress.goals[k];
-    const open = !!goal?.done;
-    c.out.gateOpen[k] = open;
-    const z0 = g.z - 2.5;
-    const z1 = g.z + 2.5;
-    // Pillars + lintel
-    for (const z of [z0, z1]) {
-      B.box(M.onyx, 0.8, 3.4, 0.8, wallX, 0, z);
-      B.box(M.stone2, 1.0, 0.2, 1.0, wallX, 3.4, z);
+  const pos: number[] = [];
+  const tri = (a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3): void => {
+    if (skip((a.x + b.x + d.x) / 3, (a.y + b.y + d.y) / 3, (a.z + b.z + d.z) / 3)) return;
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z);
+  };
+  for (let j = 0; j < RINGS; j++) {
+    for (let i = 0; i < SEG; i++) {
+      const k = (i + 1) % SEG;
+      tri(v[j][i], v[j + 1][i], v[j][k]);
+      tri(v[j][k], v[j + 1][i], v[j + 1][k]);
     }
-    B.box(M.onyx, 0.9, 0.5, 5.8, wallX, 3.4, g.z);
-    B.box(M.crimson, 0.5, 0.2, 6.2, wallX, 3.9, g.z);
-    // Red outline of the opening
-    const outlineMat = M.neon;
-    B.box(outlineMat, 0.06, 3.3, 0.06, wallX - 0.42, 0, z0 + 0.42);
-    B.box(outlineMat, 0.06, 3.3, 0.06, wallX - 0.42, 0, z1 - 0.42);
-    B.box(outlineMat, 0.06, 0.06, 4.2, wallX - 0.42, 3.3, g.z);
-    const glow = new THREE.Mesh(UNIT_PLANE, open ? M.glow : M.glowSoft);
-    glow.scale.set(4.6, 3.6, 1);
-    glow.position.set(wallX - 0.5, 1.7, g.z);
-    glow.rotation.y = -Math.PI / 2;
-    glow.renderOrder = 2;
-    c.props.add(glow);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  c.disposables.push(geo);
+  c.ground.add(new THREE.Mesh(geo, mat));
+}
 
-    const yard = { x0: 39, z0: z0 + 0.5, x1: 44, z1: z1 - 0.5 };
-    // Monument in the yard
-    const mx = 42.5;
-    const mz = g.z + 0.5;
-    B.box(M.stone, 1.3, 0.3, 1.3, mx, 0, mz);
-    B.box(M.stone2, 0.7, 2.2, 0.7, mx, 0.3, mz);
-    B.cone(M.stone2, 0.5, 0.5, mx, 2.5, mz, 4, Math.PI / 4);
-    c.grid.blockBox(mx, mz, 1.0, 1.0);
+const OCULUS_R = 1.5;
 
-    if (open) {
-      c.grid.carve({ x0: 38, z0: z0 + 0.5, x1: 39, z1: z1 - 0.5 });
-      c.grid.carve(yard);
-      c.grid.blockBox(mx, mz, 1.0, 1.0);
-      // Red banner flying from the monument
-      B.box(M.onyx, 0.08, 4.0, 0.08, mx, 0, mz - 0.7);
-      banner(c, mx + 0.4, 4.0, mz - 0.7, Math.PI / 2, 2.2);
-      B.box(M.neon, 0.1, 0.1, 0.1, mx, 4.0, mz - 0.7);
-      // Open gate leaves swung inward
-      B.box(M.onyx, 0.1, 2.8, 1.6, wallX + 0.8, 0.1, z0 + 0.4 + 0.8, 0);
-      B.box(M.onyx, 0.1, 2.8, 1.6, wallX + 0.8, 0.1, z1 - 0.4 - 0.8, 0);
+/**
+ * The cave under the south-east corner: stone steps down through a cutting
+ * and a short tunnel into a rock chamber, where a chest floats for every
+ * file in content/cave/. A hole in the roof lets the sky in over the crystal.
+ *
+ * Everything here goes in the ground group (not the props), so the wet-ground
+ * reflection does not hang a second, upside-down cave in the air.
+ */
+function buildCave(c: Ctx): void {
+  const { M, progress } = c;
+  const G = new Batcher();
+  const F = CAVE.floorY;
+  const rnd = mulberry32(77);
+  const midZ = (CAVE.z0 + CAVE.z1) / 2;
+
+  // --- Ground around the cutting, and the chamber floor ---
+  const tex = crackedTexture();
+  c.disposables.push(tex);
+  const r = ZONE_BY_ID.cave.rect;
+  groundPlane(c, { x0: r.x0, z0: r.z0, x1: CAVE.x0, z1: r.z1 }, tex);
+  groundPlane(c, { x0: CAVE.x0, z0: r.z0, x1: 32, z1: CAVE.z0 }, tex);
+  groundPlane(c, { x0: CAVE.x0, z0: CAVE.z1, x1: 32, z1: r.z1 }, tex);
+  groundPlane(c, { x0: CAVE.x1 - 0.5, z0: 13, x1: 45.5, z1: 33 }, tex, F, 1);
+
+  // --- Steps, cutting walls, tunnel roof ---
+  const steps = 18;
+  const run = (CAVE.x1 - CAVE.x0) / steps;
+  for (let i = 0; i < steps; i++) {
+    const x = CAVE.x0 + (i + 0.5) * run;
+    const top = groundY(x, midZ);
+    G.box(i % 2 ? M.stone : M.stone2, run, 0.8, CAVE.z1 - CAVE.z0, x, top - 0.8, midZ);
+    G.box(M.rimStone, 0.07, 0.03, CAVE.z1 - CAVE.z0, x + run / 2 - 0.05, top, midZ);
+  }
+  const wallLen = CAVE.x1 + 0.8 - CAVE.x0;
+  for (const z of [CAVE.z0 - 0.6, CAVE.z1 + 0.6]) {
+    G.box(M.caveRock, wallLen, -F + 0.6, 1.2, CAVE.x0 + wallLen / 2, F - 0.5, z);
+    // Boulders along the top of the cutting
+    for (let x = CAVE.x0 + 0.3; x < CAVE.mouthX + 0.6; x += 0.85) {
+      G.ico(rnd() > 0.5 ? M.stone : M.stone2, 0.38 + rnd() * 0.24, x, 0.2, z + (rnd() - 0.5) * 0.4, rnd() * 3, 0.8);
+    }
+    // Small red lamps down the tunnel
+    for (const x of [CAVE.x0 + 1.6, CAVE.x0 + 4.4, CAVE.x0 + 7.2]) {
+      const inner = z < midZ ? CAVE.z0 + 0.06 : CAVE.z1 - 0.06;
+      const y = groundY(x, midZ) + 1.25;
+      G.box(M.onyx, 0.26, 0.34, 0.12, x, y, inner);
+      G.box(M.lanternWarm, 0.16, 0.22, 0.16, x, y + 0.06, inner);
+    }
+  }
+  G.add(UNIT_BOX, M.caveRock, tr(29.7, 0.95, midZ, 0, 5.9, 1.2, 6.4, 0, -0.27));
+
+  // --- The hill outside, the chamber inside, and the shaft joining their holes ---
+  const inWay = (z: number): boolean => Math.abs(z - midZ) < 2.7;
+  rockDome(c, M.caveHill, { x: 36.6, z: 23, rx: 9.1, rz: 9.6, y: -0.3, h: 4.2, rough: 0.05, seed: 5 }, (x, y, z) => x < 32 && y < 1.9 && inWay(z));
+  rockDome(c, M.caveRock, { ...CAVE.chamber, y: F - 0.1, h: 5.4, rough: 0.07, seed: 9 }, (x, y, z) => x < 33.5 && y < 0.1 && inWay(z));
+  const shaft = new THREE.CylinderGeometry(OCULUS_R, OCULUS_R + 0.05, 3.2, 12, 1, true);
+  const shaftMesh = new THREE.Mesh(shaft, M.caveRock);
+  shaftMesh.position.set(CAVE_HEART.x, 2.75, CAVE_HEART.z);
+  c.ground.add(shaftMesh);
+  c.disposables.push(shaft);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    G.ico(M.stone2, 0.45 + rnd() * 0.25, CAVE_HEART.x + Math.cos(a) * 1.85, 4.05, CAVE_HEART.z + Math.sin(a) * 1.85, rnd() * 3, 0.8);
+  }
+  // Rocks framing both ends of the tunnel, so the way in reads as broken open
+  for (const [x, base, half] of [
+    [CAVE.mouthX + 0.3, 0.1, 2.75],
+    [CAVE.x1 + 0.7, F, 2.75],
+  ]) {
+    for (const side of [-1, 1]) {
+      for (let y = 0; y < 3.4; y += 0.75) G.ico(M.caveRock, 0.55 + rnd() * 0.2, x, base + y, midZ + side * (half + rnd() * 0.3), rnd() * 3);
+    }
+    for (let z = -half; z <= half; z += 0.9) G.ico(M.caveRock, 0.55 + rnd() * 0.25, x, base + (base < 0 ? 4.35 : 2.05) + rnd() * 0.3, midZ + z, rnd() * 3);
+  }
+
+  // --- A torii straddles the way down ---
+  const tx = CAVE.mouthX - 1;
+  for (const z of [CAVE.z0 - 0.45, CAVE.z1 + 0.45]) {
+    G.box(M.onyx, 0.5, 0.5, 0.5, tx, 0, z);
+    G.box(M.redPaint, 0.3, 3.4, 0.3, tx, 0.3, z);
+  }
+  G.box(M.redPaint, 0.24, 0.24, 6.2, tx, 2.9, midZ);
+  G.box(M.onyx, 0.42, 0.26, 7.2, tx, 3.6, midZ);
+  G.box(M.redPaint, 0.34, 0.16, 6.9, tx, 3.44, midZ);
+  // Sacred rope with paper streamers
+  G.box(M.bone, 0.1, 0.1, 5, tx - 0.1, 2.62, midZ);
+  for (const dz of [-1.6, -0.55, 0.55, 1.6]) {
+    G.box(M.bone, 0.02, 0.2, 0.14, tx - 0.1, 2.4, midZ + dz);
+    G.box(M.bone, 0.02, 0.2, 0.14, tx - 0.1, 2.22, midZ + dz + 0.08);
+  }
+  neonSign(c, "窟", tx - 0.2, 4.7, midZ, -Math.PI / 2, 1, 0.4);
+
+  // --- Stalactites, stalagmites and crystals along the walls ---
+  for (let i = 0; i < 46; i++) {
+    const t = rnd() * Math.PI * 2;
+    const e = caveOutline(t, CAVE.chamber.x, CAVE.chamber.z, CAVE.chamber.rx - 0.35, CAVE.chamber.rz - 0.35);
+    if (e.x < 34 && inWay(e.z)) continue;
+    const kind = i % 4;
+    if (kind === 0) G.add(UNIT_CONE4, M.caveRock, tr(e.x, F + 0.6, e.z, rnd() * 3, 0.3, 1.2 + rnd() * 0.8, 0.3));
+    else if (kind === 1) {
+      const lean = (rnd() - 0.5) * 0.7;
+      G.add(UNIT_CONE4, M.crystal, tr(e.x, F + 0.45, e.z, rnd() * 3, 0.13, 1 + rnd() * 0.6, 0.13, lean, -lean));
+      G.add(UNIT_CONE4, M.crystal, tr(e.x + 0.2, F + 0.25, e.z + 0.16, rnd() * 3, 0.1, 0.6, 0.1, -lean, lean));
     } else {
-      c.grid.block({ x0: 38, z0: z0, x1: 45, z1: z1 });
-      // Closed gate leaves + chains + lock
-      B.box(M.charcoal, 0.14, 2.9, 4.2, wallX, 0.05, g.z);
-      for (let i = 0; i < 4; i++) B.box(M.onyx, 0.18, 2.9, 0.08, wallX, 0.05, z0 + 0.9 + i * 0.95);
-      B.add(UNIT_BOX, M.steel, tr(wallX - 0.2, 1.5, g.z, 0, 0.09, 4.6, 0.09, Math.PI / 4.2, 0));
-      B.add(UNIT_BOX, M.steel, tr(wallX - 0.24, 1.5, g.z, 0, 0.09, 4.6, 0.09, -Math.PI / 4.2, 0));
-      B.box(M.steel, 0.2, 0.36, 0.3, wallX - 0.32, 1.3, g.z);
-      B.box(M.neon, 0.04, 0.08, 0.08, wallX - 0.43, 1.4, g.z);
-      // Spikes along the lintel
-      for (let i = 0; i < 5; i++) B.cone(M.steel, 0.1, 0.35, wallX, 4.1, z0 + 0.9 + i * 0.8, 4);
+      const k = 0.35 + rnd() * 0.45;
+      const x = THREE.MathUtils.lerp(CAVE.chamber.x, e.x, k);
+      const z = THREE.MathUtils.lerp(CAVE.chamber.z, e.z, k);
+      const len = 0.7 + rnd() * 1.1;
+      if (Math.hypot(x - CAVE_HEART.x, z - CAVE_HEART.z) < 2.4) continue;
+      G.add(UNIT_CONE4, M.caveRock, tr(x, 1.15 - len / 2, z, rnd() * 3, 0.24, len, 0.24, Math.PI));
     }
+  }
 
-    const label = goal ? (open ? "Enter district" : "Inspect sealed gate") : "Inspect empty gate";
-    // An open gate only catches taps on its lintel and pillars, so a tap on the
-    // yard behind it walks the player through instead of re-opening the panel.
-    const tapBox = open
-      ? new THREE.Box3(new THREE.Vector3(wallX - 1.2, 2.9, z0 - 0.6), new THREE.Vector3(wallX + 1.2, 4.2, z1 + 0.6))
-      : undefined;
-    addInteractable(c, `gate-${k}`, label, { kind: "gate", index: k }, { x: wallX, z: g.z }, [2.4, 4, 5.8], { x: wallX - 2.2, z: g.z }, tapBox);
+  // --- The crystal under the hole in the roof: opens the list of every chest ---
+  const h = CAVE_HEART;
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    G.ico(M.stone2, 0.4, h.x + Math.cos(a) * 0.75, F + 0.12, h.z + Math.sin(a) * 0.75, i, 0.7);
+    G.add(UNIT_CONE4, M.crystal, tr(h.x + Math.cos(a) * 0.42, F + 0.65, h.z + Math.sin(a) * 0.42, a, 0.15, 0.9 + (i % 3) * 0.35, 0.15, Math.sin(a) * 0.4, -Math.cos(a) * 0.4));
+  }
+  G.add(UNIT_CONE4, M.crystal, tr(h.x, F + 1.15, h.z, 0.5, 0.3, 2.2, 0.3));
+  c.grid.blockBox(h.x, h.z, 1.6, 1.6);
+  // Light falling through the hole: nested shafts, so it fades toward the edge.
+  const beamMat = glowMaterial(0.022);
+  beamMat.color.setHex(0xffc9a0);
+  c.disposables.push(beamMat);
+  for (const k of [0.3, 0.5, 0.7, 0.9]) {
+    const geo = new THREE.CylinderGeometry(OCULUS_R * k, OCULUS_R * k * 1.25, 7.4, 12, 1, true);
+    const beam = new THREE.Mesh(geo, beamMat);
+    beam.position.set(h.x, F + 3.7, h.z);
+    beam.renderOrder = 3;
+    c.ground.add(beam);
+    c.disposables.push(geo);
+  }
+  const lower = (it: Interactable, top: number): Interactable => {
+    it.box.min.y = F;
+    it.box.max.y = F + top;
+    return it;
+  };
+  lower(addInteractable(c, "cave-heart", "See every chest", { kind: "chests" }, h, [1.6, 1, 1.6], { x: h.x - 2, z: h.z }), 2.4).focus = new THREE.Vector3(h.x, F + 1.3, h.z);
+
+  // --- Pedestals and the chests over them ---
+  const n = progress.chests.length;
+  c.out.slotCounts.chests = Math.min(n, SLOTS.chests.length);
+  SLOTS.chests.forEach((p, k) => {
+    G.cyl(M.stone2, 0.72, 0.16, p.x, F, p.z, 8);
+    G.cyl(M.stone, 0.5, 0.3, p.x, F + 0.16, p.z, 8);
+    c.grid.blockBox(p.x, p.z, 1, 1);
+    const chest = progress.chests[k];
+    const d = Math.hypot(h.x - p.x, h.z - p.z);
+    const approach = { x: p.x + ((h.x - p.x) / d) * 2, z: p.z + ((h.z - p.z) / d) * 2 };
+    const it = addInteractable(c, `chest-${k}`, chest ? `Open chest · ${short(chest.title)}` : "Empty pedestal", chest ? { kind: "chests", index: k } : { kind: "chests" }, p, [1.5, 1, 1.5], approach);
+    lower(it, chest ? 2.3 : 0.9).focus = new THREE.Vector3(p.x, F + (chest ? CHEST_Y + 0.2 : 0.5), p.z);
+    if (chest) floatingChest(c, k, p, Math.atan2(h.x - p.x, h.z - p.z));
+    else G.box(M.crystal, 0.1, 0.02, 0.1, p.x, F + 0.46, p.z, Math.PI / 4);
   });
 
-  addLight(c, PALETTE.red, 16, 16, wallX - 1.5, 2.8, 23);
-
-  // Debris in the forecourt
-  B.ico(M.stone, 0.6, 26, 0.25, 15.5, 0.3, 0.6);
-  B.ico(M.stone2, 0.5, 33, 0.2, 30, 1.2, 0.6);
-  B.box(M.charcoal, 1.2, 0.5, 0.6, 30, 0, 15.2, 0.4);
-  c.grid.blockBox(26, 15.5, 1.2, 1.2);
-  c.grid.blockBox(33, 30, 1.2, 1.2);
-  c.grid.blockBox(30, 15.2, 1.4, 0.8);
-  neonSign(c, "封鎖", 36.5, 2.4, 13.8, Math.PI, 1.0, 0.9);
+  for (const m of G.flush(c.ground)) c.disposables.push(m.geometry);
+  addLight(c, 0xff7a48, 60, 20, h.x - 0.6, F + 3.4, h.z);
 }
+
+/** How high over the cave floor a chest hangs. */
+const CHEST_Y = 1.15;
+
+/** One enchanted chest: it bobs and turns a little, and its lid swings up when it is opened. */
+function floatingChest(c: Ctx, k: number, p: Pt, facing: number): void {
+  const { M } = c;
+  const F = CAVE.floorY;
+  const root = new THREE.Group();
+  root.position.set(p.x, F + CHEST_Y, p.z);
+  root.rotation.y = facing;
+
+  const flush = (b: Batcher, to: THREE.Object3D): void => {
+    for (const m of b.flush(to)) c.disposables.push(m.geometry);
+  };
+  const body = new Batcher();
+  body.box(M.chestWood, 1, 0.46, 0.62, 0, -0.23, 0);
+  for (const x of [-0.46, 0.46]) body.box(M.gold, 0.12, 0.5, 0.66, x, -0.25, 0);
+  body.box(M.gold, 1.02, 0.07, 0.64, 0, -0.25, 0);
+  body.box(M.gold, 1.02, 0.05, 0.64, 0, 0.17, 0);
+  body.box(M.lanternWarm, 0.88, 0.02, 0.5, 0, 0.225, 0); // light inside, seen once the lid is up
+  flush(body, root);
+
+  const lid = new THREE.Group();
+  lid.position.set(0, 0.23, -0.31);
+  const top = new Batcher();
+  top.box(M.chestWood, 1, 0.16, 0.62, 0, 0, 0.31);
+  top.box(M.chestWood, 0.98, 0.1, 0.42, 0, 0.16, 0.31);
+  for (const x of [-0.46, 0.46]) {
+    top.box(M.gold, 0.12, 0.18, 0.66, x, 0, 0.31);
+    top.box(M.gold, 0.12, 0.1, 0.46, x, 0.18, 0.31);
+  }
+  top.box(M.gold, 0.2, 0.24, 0.06, 0, -0.1, 0.64);
+  top.box(M.neon, 0.07, 0.1, 0.04, 0, -0.03, 0.67);
+  flush(top, lid);
+  root.add(lid);
+
+  // The scroll that floats up out of it
+  const scroll = new THREE.Group();
+  const roll = new Batcher();
+  roll.add(UNIT_CYL, M.bone, tr(0, 0, 0, 0, 0.09, 0.5, 0.09, 0, Math.PI / 2));
+  roll.box(M.redPaint, 0.08, 0.2, 0.2, 0, -0.1, 0);
+  flush(roll, scroll);
+  root.add(scroll);
+
+  const magic = glowMaterial(0.2);
+  magic.color.setHex(0xffa040);
+  const bloom = glowMaterial(0.12);
+  bloom.color.setHex(0xff7a28);
+  const halo = new THREE.Mesh(CHEST_HALO, magic);
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = -0.42;
+  halo.scale.setScalar(1.15);
+  const halo2 = new THREE.Mesh(CHEST_HALO, magic);
+  halo2.rotation.x = -Math.PI / 2;
+  halo2.position.y = -0.56;
+  halo2.scale.setScalar(0.75);
+  const beam = new THREE.Mesh(CHEST_BEAM, magic);
+  beam.position.y = 1;
+  for (const m of [halo, halo2, beam]) {
+    m.renderOrder = 3;
+    root.add(m);
+  }
+  // Warm light pooled on the pedestal, and a soft bloom behind the chest
+  const pool = new THREE.Mesh(CHEST_POOL, bloom);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.5 - CHEST_Y;
+  const back = new THREE.Mesh(CHEST_POOL, bloom);
+  back.position.set(0, 0.05, -0.45);
+  back.scale.setScalar(1.15);
+  for (const m of [pool, back]) {
+    m.renderOrder = 2;
+    root.add(m);
+  }
+  const motes = new THREE.Group();
+  const spark = new Batcher();
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    spark.box(i % 2 ? M.neon : M.lanternWarm, 0.045, 0.045, 0.045, Math.cos(a) * (0.75 + (i % 2) * 0.12), -0.2 + i * 0.16, Math.sin(a) * 0.75);
+  }
+  flush(spark, motes);
+  root.add(motes);
+  c.disposables.push(magic, bloom);
+
+  c.out.dynamic.add(root);
+  const phase = k * 1.7;
+  c.out.rigs.push({
+    id: `chest-${k}`,
+    root,
+    noMirror: true,
+    tick(_dt, t) {
+      root.position.y = F + CHEST_Y + Math.sin(t * 1.15 + phase) * 0.09;
+      root.rotation.y = facing + Math.sin(t * 0.5 + phase) * 0.14;
+      halo.rotation.z = t * 0.5 + phase;
+      halo2.rotation.z = -t * 0.8;
+      motes.rotation.y = t * 0.6 + phase;
+    },
+    apply(open, hover) {
+      lid.rotation.x = -open * 1.9;
+      scroll.visible = open > 0.02;
+      scroll.position.y = 0.1 + open * 0.65;
+      scroll.rotation.y = open * Math.PI * 2;
+      beam.visible = open > 0.02;
+      beam.scale.set(0.6 + open * 0.4, Math.max(0.01, open), 0.6 + open * 0.4);
+      beam.position.y = 0.23 + 0.8 * open;
+      bloom.opacity = 0.12 + hover * 0.1 + open * 0.12;
+      magic.opacity = 0.34 + hover * 0.35 + open * 0.1;
+    },
+  });
+}
+
+const CHEST_HALO = new THREE.RingGeometry(0.52, 0.7, 6);
+const CHEST_POOL = new THREE.CircleGeometry(0.95, 10);
+const CHEST_BEAM = new THREE.CylinderGeometry(0.62, 0.34, 1.6, 10, 1, true);
 
 function buildLanterns(c: Ctx, dimmed: boolean): void {
   for (const l of LANTERNS) {
@@ -2492,7 +2765,7 @@ function buildSkyline(c: Ctx): void {
     windows(x, z, h, null, z + d * 0.51, w, d);
   }
 
-  // South skyline (behind forge/sealed)
+  // South skyline (behind forge and cave)
   for (let x = -55; x < 55; x += r() * 4 + 3) {
     const w = 2 + r() * 4;
     const h = 4 + r() * 12;
@@ -2597,7 +2870,7 @@ function buildScatter(c: Ctx): void {
   // SW corridor (to forge)
   B.box(M.charcoal, 0.6, 0.5, 0.6, -11, 0, 20);
   B.cyl(M.stone2, 0.3, 0.7, -11, 0, 21.5, 8);
-  // SE corridor (to sealed)
+  // SE corridor (to the cave)
   B.box(M.charcoal, 0.5, 0.4, 0.5, 11, 0, 20.5);
   B.box(M.stone2, 0.4, 0.3, 0.6, 11, 0.4, 20.5);
 
@@ -2633,7 +2906,7 @@ function buildCorridorProps(c: Ctx): void {
   neonSign(c, "刃", -13.2, 3.4, 3.2, Math.PI / 2, 0.8, 0.3);
   neonSign(c, "巻", 13.2, 3.4, -3.2, -Math.PI / 2, 0.8, 0.3);
   neonSign(c, "鍛", -12.6, 2.8, 24.6, Math.PI / 2, 0.8, 0.5);
-  neonSign(c, "封", 12.6, 2.8, 24.6, -Math.PI / 2, 0.8, 0.5);
+  neonSign(c, "窟", 12.6, 2.8, 24.6, -Math.PI / 2, 0.8, 0.5);
 }
 
 /**
@@ -2751,14 +3024,13 @@ export function buildWorld(progress: Progress, grid: WalkGrid, dimmed: boolean):
     interactables: [],
     neons: [],
     pulses: [],
-    lanternMaterials: [M.lantern, M.lanternRed],
+    lanternMaterials: [M.lantern, M.lanternRed, M.lanternWarm],
     lanternLights: [],
     glows: [M.glow, M.glowSoft].map((material) => ({ material, base: material.opacity })),
     water: { mesh: new THREE.Mesh(), texture: new THREE.Texture() },
     pondRipple: new THREE.Texture(),
     sakura: new THREE.Vector3(),
-    gateOpen: [],
-    slotCounts: { blades: 0, shelves: 0, benches: 0 },
+    slotCounts: { blades: 0, shelves: 0, benches: 0, chests: 0 },
     toolScreens: [],
     holoPortrait: { state: "default" },
     signBoards: [],
@@ -2787,7 +3059,7 @@ export function buildWorld(progress: Progress, grid: WalkGrid, dimmed: boolean):
   buildShrine(c);
   buildArchive(c);
   buildForge(c);
-  buildSealed(c);
+  buildCave(c);
   buildLanterns(c, dimmed);
   buildCorridorProps(c);
   buildScatter(c);

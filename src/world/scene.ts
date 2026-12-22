@@ -13,7 +13,7 @@ import type { Progress } from "../types";
 import { createMaterials, buildHumanoid, buildWorld, type Humanoid, type Interactable, type InteractKind, type WorldBuild, type Materials } from "./build";
 import { Descent, type DescentPhase, type DescentPose } from "./descent";
 import { Fx, shortestAngle } from "./fx";
-import { SPAWN, WORLD, createBaseGrid, zoneAt, type Pt, type WalkGrid, type Zone } from "./map";
+import { groundY, SPAWN, WORLD, createBaseGrid, zoneAt, type Pt, type WalkGrid, type Zone } from "./map";
 import type { Quality } from "./render";
 
 export interface WorldCallbacks {
@@ -72,6 +72,7 @@ const KEY_INTERACT = new Set(["KeyE", "Enter", "Space"]);
 function rigIdFor(action: InteractKind): string | null {
   if (action.kind === "blades" && action.index !== undefined) return `rack-${action.index}`;
   if (action.kind === "scrolls" && action.index !== undefined) return `shelf-${action.index}`;
+  if (action.kind === "chests" && action.index !== undefined) return `chest-${action.index}`;
   if (action.kind === "path") return `path-${action.index}`;
   if (action.kind === "operator") return "holo-card";
   if (action.kind === "category") return `banner-${action.index}`;
@@ -133,6 +134,7 @@ export class World {
   private readonly canvas: HTMLCanvasElement;
   private readonly opts: WorldOptions;
   private disposed = false;
+  private paused = false;
   private readonly pose: DescentPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1 };
 
   constructor(progress: Progress, canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, callbacks: WorldCallbacks, opts: WorldOptions) {
@@ -324,6 +326,12 @@ export class World {
     document.addEventListener("pointerlockchange", this.onLockChange);
   }
 
+  /** While something covers the world (the portfolio page), its keys belong to that. */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    this.keys.clear();
+  }
+
   private isTypingTarget(e: KeyboardEvent): boolean {
     const t = e.target as HTMLElement | null;
     if (!t) return false;
@@ -332,7 +340,7 @@ export class World {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (this.isTypingTarget(e)) return;
+    if (this.paused || this.isTypingTarget(e)) return;
     if (this.descent.falling && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.code !== "KeyM" && e.code !== "KeyN") this.descent.skip();
     if (KEY_INTERACT.has(e.code)) {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -455,10 +463,17 @@ export class World {
     this.raycaster.setFromCamera(ndc, this.camera);
     const ray = this.raycaster.ray;
 
+    const ground = this.groundHit(ray);
+    const groundDist = ground ? ground.distanceTo(ray.origin) : Infinity;
+    const below = ray.origin.y < 0;
+
     let best: Interactable | null = null;
     let bestDist = Infinity;
     const hit = new THREE.Vector3();
     for (const it of this.build.interactables) {
+      // The street hides the cave from above, and its roof hides the street from below.
+      const buried = it.box.max.y <= 0;
+      if (buried ? !below && it.box.distanceToPoint(ray.origin) > groundDist : below) continue;
       if (ray.intersectBox(it.tapBox ?? it.box, hit)) {
         const d = hit.distanceTo(ray.origin);
         if (d < bestDist) {
@@ -479,13 +494,27 @@ export class World {
       return;
     }
 
-    if (ray.intersectPlane(this.groundPlane, hit)) {
-      const x = THREE.MathUtils.clamp(hit.x, WORLD.minX + 0.5, WORLD.maxX - 0.5);
-      const z = THREE.MathUtils.clamp(hit.z, WORLD.minZ + 0.5, WORLD.maxZ - 0.5);
+    if (ground) {
+      const x = THREE.MathUtils.clamp(ground.x, WORLD.minX + 0.5, WORLD.maxX - 0.5);
+      const z = THREE.MathUtils.clamp(ground.z, WORLD.minZ + 0.5, WORLD.maxZ - 0.5);
       this.lastTap = { x, z };
       this.callbacks.onMove();
       this.walkTo({ x, z }, null);
     }
+  }
+
+  /** Where a ray meets the ground, following the cave steps down; null if it never does. */
+  private groundHit(ray: THREE.Ray): THREE.Vector3 | null {
+    const p = new THREE.Vector3();
+    const STEP = 0.25;
+    let prev = ray.origin.y - groundY(ray.origin.x, ray.origin.z);
+    for (let d = STEP; d < 90; d += STEP) {
+      ray.at(d, p);
+      const h = p.y - groundY(p.x, p.z);
+      if (h <= 0) return ray.at(d - STEP + (STEP * prev) / (prev - h), p);
+      prev = h;
+    }
+    return ray.origin.y > 0 ? ray.intersectPlane(this.groundPlane, p) : null;
   }
 
   walkTo(target: Pt, then: Interactable | null): void {
@@ -578,7 +607,7 @@ export class World {
   }
 
   private eye(): THREE.Vector3 {
-    return new THREE.Vector3(this.position.x, EYE_HEIGHT, this.position.z);
+    return new THREE.Vector3(this.position.x, this.position.y + EYE_HEIGHT, this.position.z);
   }
 
   // ---------------------------------------------------------------------
@@ -692,7 +721,7 @@ export class World {
     if (this.focus && !this.lookedThisFrame) {
       const dx = this.focus.x - this.position.x;
       const dz = this.focus.z - this.position.z;
-      const dy = this.focus.y - EYE_HEIGHT;
+      const dy = this.focus.y - EYE_HEIGHT - this.position.y;
       const horiz = Math.hypot(dx, dz);
       const portrait = this.camera.aspect < 1;
       const wantYaw = Math.atan2(dx, dz) - (portrait ? 0 : this.focusSideOffset());
@@ -701,11 +730,12 @@ export class World {
       this.yaw += shortestAngle(this.yaw, wantYaw) * k;
       this.pitch += (wantPitch - this.pitch) * k;
     }
+    this.position.y = groundY(this.position.x, this.position.z);
     const wantZoom = this.focus ? FOCUS_FOV_SCALE : 1;
     this.zoom += (wantZoom - this.zoom) * (this.opts.reducedMotion ? 1 : Math.min(1, 6 * dt));
 
     this.player.root.position.copy(this.position);
-    if (this.descent.cameraActive) this.player.root.position.y = Math.max(0, this.descent.altitude - EYE_HEIGHT);
+    if (this.descent.cameraActive) this.player.root.position.y += Math.max(0, this.descent.altitude - EYE_HEIGHT);
     this.player.root.rotation.y = this.heading;
     this.animatePlayer(dt, t);
 
@@ -750,12 +780,12 @@ export class World {
     if (this.descent.cameraActive) {
       // The drop owns the camera until the ronin stands up.
       const p = this.descent.pose(this.yaw, this.pitch, this.pose);
-      this.camera.position.set(this.position.x + p.x, p.y, this.position.z + p.z);
+      this.camera.position.set(this.position.x + p.x, this.position.y + p.y, this.position.z + p.z);
       this.camera.rotation.set(p.pitch, p.yaw + Math.PI, p.roll);
       fov = Math.min(150, base * p.fov) * this.zoom;
     } else {
       const kick = this.fx.shakeOffset(); // a small jolt after a cut at the dojo stand
-      this.camera.position.set(this.position.x + kick.x, EYE_HEIGHT + this.bob + kick.y, this.position.z);
+      this.camera.position.set(this.position.x + kick.x, this.position.y + EYE_HEIGHT + this.bob + kick.y, this.position.z);
       this.camera.rotation.set(this.pitch, this.yaw + Math.PI, 0);
     }
     if (Math.abs(fov - this.appliedFov) > 0.01) {

@@ -23,6 +23,10 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
 
+  /* Things you press have round corners; things you read keep square ones. */
+  --round: 12px;
+  --round-s: 8px;
+
   --ease: 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -90,22 +94,22 @@ body {
 .hud-handle {
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 16px;
-  letter-spacing: 0.02em;
+  font-size: 20px;
+  letter-spacing: -0.01em;
   color: var(--bone);
 }
 
 .hud-title {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
-  color: var(--steel);
-  letter-spacing: 0.04em;
+  color: #b5b8be;
+  letter-spacing: 0;
 }
 
 .hud-notice {
   margin-top: 8px;
-  font-size: 12px;
-  color: var(--steel);
+  font-size: 14px;
+  color: #b5b8be;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -144,17 +148,18 @@ body {
 
 .btn-ghost {
   appearance: none;
-  background: rgba(14, 14, 16, 0.55);
+  background: rgba(14, 14, 16, 0.78);
   color: var(--bone);
-  border: 1px solid var(--stone-2);
-  border-radius: 0;
+  border: 1px solid #45464e;
+  border-radius: var(--round);
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
-  font: 500 12px/1 var(--font-body);
-  letter-spacing: 0.04em;
+  min-height: 34px;
+  padding: 6px 14px;
+  font: 500 13px/1 var(--font-body);
+  letter-spacing: 0;
   cursor: pointer;
   transition: border-color var(--ease), background var(--ease);
 }
@@ -283,7 +288,7 @@ body.day .hud-notice {
 }
 
 .prompt {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--bone);
   letter-spacing: 0.02em;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
@@ -307,7 +312,7 @@ body.day .hud-notice {
   height: 22px;
   padding: 0 6px;
   border: 1px solid var(--steel);
-  border-radius: 0;
+  border-radius: var(--round-s);
   font: 500 11px/1 var(--font-body);
   color: var(--bone);
 }
@@ -318,7 +323,7 @@ body.day .hud-notice {
   background: rgba(14, 14, 16, 0.7);
   color: var(--bone);
   border: 1px solid var(--red);
-  border-radius: 0;
+  border-radius: var(--round);
   padding: 14px 26px;
   font: 500 14px/1 var(--font-display);
   letter-spacing: 0.06em;
@@ -401,9 +406,9 @@ body.day .hud-notice {
   left: 50%;
   bottom: calc(66px + var(--safe-b));
   transform: translateX(-50%);
-  font-size: 12px;
-  color: var(--steel);
-  letter-spacing: 0.04em;
+  font-size: 14px;
+  color: #c4c6ca;
+  letter-spacing: 0;
   white-space: nowrap;
   opacity: 0;
   transition: opacity 400ms ease;
@@ -508,20 +513,30 @@ body.day .hud-notice {
   stroke: var(--red);
 }
 
+/* On the minimap a section's kanji is unlit until you have been there. */
+.minimap .zone-kanji {
+  fill: #6d7079;
+  transition: fill 600ms ease;
+}
+
+.minimap .zone-kanji.found {
+  fill: #ff2a20;
+}
+
 /* The minimap: bottom-right; on touch screens it sits level with the joystick (which is bottom-left). */
 .minimap {
   position: absolute;
   right: calc(16px + var(--safe-r));
   bottom: calc(28px + var(--safe-b));
-  width: 172px;
+  width: 188px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 6px 6px 5px;
+  gap: 8px;
+  padding: 10px 10px 9px;
   appearance: none;
   border: 1px solid var(--stone-2);
-  border-radius: 0;
-  background: rgba(14, 14, 16, 0.72);
+  border-radius: var(--round);
+  background: rgba(14, 14, 16, 0.82);
   color: var(--steel);
   cursor: pointer;
   pointer-events: auto;
@@ -540,14 +555,14 @@ body.day .hud-notice {
 .minimap-caption {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
-  font: 500 9px/1 var(--font-body);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font: 500 12px/1 var(--font-body);
+  color: #c4c6ca;
 }
 
 .minimap-caption .kanji {
-  font-size: 10px;
+  font-size: 13px;
   letter-spacing: 0.1em;
   color: var(--red);
 }
@@ -701,48 +716,75 @@ body.touch .minimap {
   color: var(--steel);
 }
 
-/* ----- zone toast ---------------------------------------------------------- */
+/* ----- zone title: the zone's kanji and name either side of the // cut ------ */
 
 .toast {
   position: absolute;
   left: 50%;
-  top: 20%;
-  transform: translate(-50%, -6px);
+  top: 17%;
   display: flex;
-  align-items: baseline;
-  gap: 14px;
+  align-items: center;
+  gap: 30px;
+  transform: translateX(-50%);
   opacity: 0;
-  transition: opacity 320ms ease, transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  transition: opacity 260ms ease;
+  text-shadow: 0 2px 14px rgba(9, 9, 16, 0.9);
   white-space: nowrap;
 }
 
 .toast.show {
   opacity: 1;
-  transform: translate(-50%, 0);
 }
 
 .toast-kanji {
-  font-family: var(--font-jp);
-  font-weight: 500;
-  font-size: 18px;
-  letter-spacing: 0.3em;
-  color: var(--red);
+  font: 500 58px/1 var(--font-jp);
+  color: #ff2a20;
 }
 
 .toast-name {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 18px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  position: relative;
+  padding-left: 30px;
+  font: 600 38px/1 var(--font-display);
+  letter-spacing: -0.02em;
   color: var(--bone);
 }
 
 .toast-name::before {
-  content: "\00b7";
-  color: var(--steel);
-  margin-right: 14px;
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 74px;
+  margin-top: -37px;
+  background: var(--red);
+  transform: skewX(-12deg) scaleY(0);
+  transform-origin: top;
+}
+
+.toast.show .toast-name::before {
+  transform: skewX(-12deg);
+  transition: transform 320ms cubic-bezier(0.7, 0, 0.2, 1);
+}
+
+@media (max-width: 720px) {
+  .toast {
+    gap: 18px;
+  }
+
+  .toast-kanji {
+    font-size: 38px;
+  }
+
+  .toast-name {
+    padding-left: 18px;
+    font-size: 24px;
+  }
+
+  .toast-name::before {
+    height: 50px;
+    margin-top: -25px;
+  }
 }
 
 /* ----- panel ----------------------------------------------------------------- */
@@ -1098,7 +1140,7 @@ body.touch .minimap {
   letter-spacing: 0.04em;
   color: var(--steel);
   border: 1px solid var(--stone-2);
-  border-radius: 0;
+  border-radius: var(--round-s);
   padding: 2px 7px;
 }
 
@@ -1231,7 +1273,7 @@ body.touch .minimap {
   padding: 0;
   background: rgba(26, 26, 29, 0.94);
   border: 1px solid var(--stone-2);
-  border-radius: 0;
+  border-radius: var(--round-s);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   cursor: pointer;
   transition: border-color var(--ease), background-color var(--ease), box-shadow var(--ease);
@@ -1300,7 +1342,7 @@ body.touch .minimap {
   padding: 16px 12px 14px;
   background: var(--charcoal);
   border: 1px solid var(--stone-2);
-  border-radius: 0;
+  border-radius: var(--round);
   color: var(--bone);
   font: inherit;
   text-align: center;
@@ -1537,7 +1579,7 @@ body.touch .minimap {
   text-transform: uppercase;
   color: var(--steel);
   border: 1px solid var(--stone-2);
-  border-radius: 0;
+  border-radius: var(--round);
   padding: 5px 11px;
 }
 
@@ -2052,488 +2094,6 @@ body.touch .minimap {
   }
 }
 
-/* ---------------------------------------------------------------------------
-   Welcome screen: title card over a slow establishing shot of the district
---------------------------------------------------------------------------- */
-
-#hud {
-  transition: opacity 700ms ease;
-}
-
-body.welcome-open #hud {
-  opacity: 0;
-}
-
-.welcome {
-  position: fixed;
-  inset: 0;
-  z-index: 25;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: calc(40px + var(--safe-t)) 40px 40px;
-  color: var(--bone);
-  cursor: pointer;
-  overflow: hidden;
-  /* thin red corner ticks framing the screen, over a vignette that lets the world show through */
-  background:
-    linear-gradient(var(--red), var(--red)) left 18px top calc(18px + var(--safe-t)) / 22px 1px no-repeat,
-    linear-gradient(var(--red), var(--red)) left 18px top calc(18px + var(--safe-t)) / 1px 22px no-repeat,
-    linear-gradient(var(--red), var(--red)) right 18px top calc(18px + var(--safe-t)) / 22px 1px no-repeat,
-    linear-gradient(var(--red), var(--red)) right 18px top calc(18px + var(--safe-t)) / 1px 22px no-repeat,
-    linear-gradient(var(--red), var(--red)) left 18px bottom 18px / 22px 1px no-repeat,
-    linear-gradient(var(--red), var(--red)) left 18px bottom 18px / 1px 22px no-repeat,
-    linear-gradient(var(--red), var(--red)) right 18px bottom 18px / 22px 1px no-repeat,
-    linear-gradient(var(--red), var(--red)) right 18px bottom 18px / 1px 22px no-repeat,
-    radial-gradient(ellipse 75% 65% at 40% 50%, rgba(14, 14, 16, 0.5), rgba(14, 14, 16, 0.86) 70%, rgba(14, 14, 16, 0.95));
-  animation: welcome-in 900ms ease both;
-}
-
-.welcome-card {
-  display: flex;
-  gap: 28px;
-  width: 100%;
-  max-width: 1010px;
-}
-
-.welcome-kanji {
-  writing-mode: vertical-rl;
-  font-family: var(--font-jp);
-  font-weight: 500;
-  font-size: 15px;
-  letter-spacing: 0.6em;
-  color: var(--red);
-  text-shadow: 0 0 12px rgba(225, 6, 0, 0.5);
-  padding-right: 18px;
-  border-right: 1px solid var(--stone-2);
-}
-
-.welcome-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.welcome-eyebrow {
-  font: 500 11px/1 var(--font-body);
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--steel);
-}
-
-.welcome-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(38px, 6.4vw, 80px);
-  line-height: 0.95;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
-}
-
-.welcome-title span {
-  display: inline-block;
-}
-
-/* the red slashes light like the neon signs: they rise in, then catch with a flicker */
-.welcome-title .slash {
-  color: var(--red);
-  text-shadow: 0 0 18px rgba(225, 6, 0, 0.6);
-}
-
-.welcome-who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.welcome-who .handle {
-  font: 600 20px/1.2 var(--font-display);
-}
-
-.welcome-who .sep {
-  color: var(--red);
-}
-
-.welcome-who .role {
-  font-size: 15px;
-  color: var(--steel);
-}
-
-.welcome-line {
-  height: 1px;
-  background: var(--red);
-  box-shadow: 0 0 10px rgba(225, 6, 0, 0.7);
-  transform-origin: left center;
-}
-
-.welcome-stats {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 12px;
-  margin: 4px 0 0;
-}
-
-.welcome-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.welcome-stat dt {
-  font: 500 10px/1 var(--font-body);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--steel);
-}
-
-.welcome-stat dd {
-  margin: 0;
-  font: 600 26px/1 var(--font-display);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.welcome-stat dd.dash {
-  color: var(--steel);
-}
-
-.welcome-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--steel);
-}
-
-.welcome-status.dim::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  background: var(--red);
-  box-shadow: 0 0 8px var(--red);
-}
-
-.welcome-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-  margin-top: 12px;
-}
-
-.welcome-enter {
-  appearance: none;
-  position: relative;
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 22px;
-  border: 1px solid var(--red);
-  border-radius: 0;
-  background: rgba(225, 6, 0, 0.08);
-  color: var(--bone);
-  font: 500 13px/1 var(--font-display);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background var(--ease);
-}
-
-.welcome-enter::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  background: var(--red);
-  box-shadow: 0 0 10px var(--red);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-
-/* a glint runs along the button now and then, like light down a blade */
-.welcome-enter::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgba(232, 230, 227, 0.2) 50%, transparent 70%);
-  transform: translateX(-110%);
-  animation: welcome-glint 3.2s 2.2s ease-in-out infinite;
-}
-
-.welcome-enter:hover {
-  background: rgba(225, 6, 0, 0.2);
-}
-
-.welcome-enter:focus-visible {
-  outline: 2px solid var(--red);
-  outline-offset: 3px;
-}
-
-.welcome-keys {
-  font-size: 12px;
-  letter-spacing: 0.03em;
-  color: var(--steel);
-}
-
-.welcome-keys .any {
-  color: var(--bone);
-  animation: welcome-blink 1.8s 2.2s ease-in-out infinite;
-}
-
-/* The operator's portrait, projected as a red hologram beside the title. */
-.welcome-holo {
-  position: relative;
-  flex: none;
-  align-self: center;
-  width: 210px;
-  height: 300px;
-  margin-left: 12px;
-}
-
-.holo-frame {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  top: 10px;
-  height: 210px;
-  overflow: hidden;
-  isolation: isolate;
-  background: #000;
-  /* projected light: black falls away, red shines */
-  mix-blend-mode: screen;
-  -webkit-mask-image: radial-gradient(ellipse 50% 52% at 50% 46%, #000 62%, transparent 100%);
-  mask-image: radial-gradient(ellipse 50% 52% at 50% 46%, #000 62%, transparent 100%);
-  animation:
-    holo-float 5s ease-in-out infinite,
-    holo-flicker 6.5s linear infinite;
-}
-
-.holo-img {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 30%;
-  filter: grayscale(1) contrast(1.25) brightness(1.1);
-}
-
-.holo-img.is-default {
-  image-rendering: pixelated;
-}
-
-/* a torn copy that slips sideways now and then */
-.holo-ghost {
-  z-index: 1;
-  opacity: 0;
-  animation: holo-glitch 4.8s steps(1, end) infinite;
-}
-
-/* everything becomes red light */
-.holo-frame::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background: #ff1e0a;
-  mix-blend-mode: multiply;
-}
-
-/* scanlines, crawling down */
-.holo-frame::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.62) 2px 3px);
-  animation: holo-scan 1.6s linear infinite;
-}
-
-.holo-sweep {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -20%;
-  height: 18%;
-  z-index: 4;
-  background: linear-gradient(to bottom, transparent, rgba(255, 120, 100, 0.35), transparent);
-  animation: holo-sweep 3.6s linear infinite;
-}
-
-/* the projector cone, from the emitter up into the picture */
-.holo-beam {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  width: 190px;
-  height: 150px;
-  transform: translateX(-50%);
-  background: linear-gradient(to top, rgba(225, 6, 0, 0.34), rgba(225, 6, 0, 0.05) 85%, transparent);
-  clip-path: polygon(43% 100%, 57% 100%, 100% 0, 0 0);
-  mix-blend-mode: screen;
-  animation: holo-beam 3s ease-in-out infinite;
-}
-
-.holo-base {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 120px;
-  height: 22px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(255, 70, 50, 0.95) 0%, rgba(225, 6, 0, 0.5) 30%, rgba(225, 6, 0, 0) 70%);
-  box-shadow: 0 0 0 1px rgba(225, 6, 0, 0.35);
-}
-
-.welcome.awake .welcome-holo {
-  animation: holo-in 1100ms 400ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-@keyframes holo-in {
-  0% {
-    clip-path: inset(100% 0 0 0);
-    opacity: 0;
-  }
-  55% {
-    clip-path: inset(0 0 0 0);
-    opacity: 0.8;
-  }
-  62% {
-    opacity: 0.2;
-  }
-  70% {
-    opacity: 1;
-  }
-  76% {
-    opacity: 0.4;
-  }
-  100% {
-    clip-path: inset(0 0 0 0);
-    opacity: 1;
-  }
-}
-
-@keyframes holo-float {
-  50% {
-    transform: translateY(-7px);
-  }
-}
-
-@keyframes holo-flicker {
-  0%,
-  47%,
-  51%,
-  83%,
-  85%,
-  100% {
-    opacity: 0.94;
-  }
-  48% {
-    opacity: 0.5;
-  }
-  49% {
-    opacity: 0.96;
-  }
-  50% {
-    opacity: 0.7;
-  }
-  84% {
-    opacity: 0.55;
-  }
-}
-
-@keyframes holo-scan {
-  to {
-    background-position: 0 3px;
-  }
-}
-
-@keyframes holo-sweep {
-  to {
-    top: 110%;
-  }
-}
-
-@keyframes holo-beam {
-  50% {
-    opacity: 0.7;
-  }
-}
-
-@keyframes holo-glitch {
-  0% {
-    opacity: 0;
-  }
-  91% {
-    opacity: 0.9;
-    clip-path: inset(28% 0 55% 0);
-    transform: translateX(7px);
-  }
-  93% {
-    opacity: 0.9;
-    clip-path: inset(62% 0 22% 0);
-    transform: translateX(-6px);
-  }
-  95% {
-    opacity: 0;
-  }
-}
-
-/* Narrow screens: the hologram floats above the title instead of beside it. */
-@media (max-width: 900px) {
-  .welcome-card {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-
-  .welcome-holo {
-    order: -1;
-    width: 100%;
-    height: 168px;
-    margin: 0;
-  }
-
-  .holo-frame {
-    left: 50%;
-    right: auto;
-    top: 4px;
-    width: 132px;
-    height: 132px;
-    margin-left: -66px;
-  }
-
-  .holo-beam {
-    width: 140px;
-    height: 96px;
-    bottom: 8px;
-  }
-
-  .holo-base {
-    width: 96px;
-    height: 16px;
-  }
-}
-
-@media (max-height: 520px) and (min-width: 901px) {
-  .welcome-holo {
-    height: 230px;
-  }
-
-  .holo-frame {
-    height: 160px;
-  }
-
-  .holo-beam {
-    height: 110px;
-  }
-}
-
 /* The operator card's mark: the same portrait as a small red hologram. */
 .card-mark.holo-mini {
   position: relative;
@@ -2575,325 +2135,13 @@ body.welcome-open #hud {
   background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.55) 2px 3px);
 }
 
-/* The intro plays once the card is awake (at once, or after the gesture that starts the sound). */
-.welcome:not(.awake) .welcome-card {
-  visibility: hidden;
+/* The HUD waits while the welcome screen (src/ui/welcome.css) is up. */
+#hud {
+  transition: opacity 700ms ease;
 }
 
-.welcome.awake .welcome-kanji {
-  animation: welcome-fade 900ms 200ms ease both;
-}
-
-.welcome.awake .welcome-eyebrow {
-  animation: welcome-fade 700ms 150ms ease both;
-}
-
-.welcome.awake .welcome-title span {
-  animation: welcome-letter 750ms calc(250ms + var(--i) * 45ms) cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.welcome.awake .welcome-title .slash {
-  animation:
-    welcome-letter 750ms calc(250ms + var(--i) * 45ms) cubic-bezier(0.2, 0.7, 0.2, 1) both,
-    welcome-flicker 1.3s 1.05s linear both;
-}
-
-.welcome.awake .welcome-who {
-  animation: welcome-fade 700ms 700ms ease both;
-}
-
-.welcome.awake .welcome-line {
-  animation: welcome-line 900ms 800ms cubic-bezier(0.7, 0, 0.2, 1) both;
-}
-
-.welcome.awake .welcome-stat {
-  animation: welcome-fade 600ms calc(950ms + var(--i) * 70ms) ease both;
-}
-
-.welcome.awake .welcome-status {
-  animation: welcome-fade 700ms 1400ms ease both;
-}
-
-.welcome.awake .welcome-actions {
-  animation: welcome-fade 700ms 1550ms ease both;
-}
-
-/* Dormant face, shown until the gesture that starts the sound. */
-.welcome-gate {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  text-align: center;
-  animation: welcome-fade 900ms 200ms ease both;
-}
-
-.gate-kanji {
-  font-family: var(--font-jp);
-  font-weight: 500;
-  font-size: 14px;
-  letter-spacing: 0.6em;
-  margin-right: -0.6em;
-  color: var(--red);
-  text-shadow: 0 0 12px rgba(225, 6, 0, 0.5);
-}
-
-.gate-title {
-  font: 600 13px/1 var(--font-display);
-  letter-spacing: 0.42em;
-  margin-right: -0.42em;
-  color: var(--bone);
-}
-
-.gate-title .slash {
-  color: var(--red);
-}
-
-.gate-line {
-  width: 72px;
-  height: 1px;
-  background: var(--red);
-  box-shadow: 0 0 10px rgba(225, 6, 0, 0.7);
-  animation: gate-breathe 2.4s ease-in-out infinite;
-}
-
-.gate-begin {
-  appearance: none;
-  border: 0;
-  background: none;
-  padding: 8px 12px;
-  color: var(--bone);
-  font: 500 12px/1 var(--font-display);
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  cursor: pointer;
-  animation: welcome-blink 1.8s ease-in-out infinite;
-}
-
-.gate-begin:focus-visible {
-  outline: 1px solid var(--red);
-  outline-offset: 4px;
-}
-
-.gate-sound {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--steel);
-}
-
-.welcome.awake .welcome-gate {
-  pointer-events: none;
-  animation: gate-out 350ms ease forwards;
-}
-
-@keyframes gate-breathe {
-  50% {
-    transform: scaleX(0.35);
-    opacity: 0.6;
-  }
-}
-
-@keyframes gate-out {
-  to {
-    opacity: 0;
-    transform: scale(0.96);
-    filter: blur(4px);
-  }
-}
-
-/* Entering: a red katana cut crosses the screen, then the card and the veil go. */
-.welcome::after {
-  content: "";
-  position: absolute;
-  left: -10%;
-  top: 58%;
-  width: 125%;
-  height: 2px;
-  background: var(--red);
-  box-shadow: 0 0 12px var(--red), 0 0 42px rgba(225, 6, 0, 0.7);
-  transform: rotate(-12deg) scaleX(0);
-  transform-origin: left center;
+body.welcome-open #hud {
   opacity: 0;
-  pointer-events: none;
-}
-
-.welcome.leaving {
-  pointer-events: none;
-  animation: welcome-out 520ms 330ms ease forwards;
-}
-
-.welcome.leaving::after {
-  animation: welcome-cut 480ms cubic-bezier(0.8, 0, 0.2, 1) forwards;
-}
-
-.welcome.leaving .welcome-card {
-  animation: welcome-card-out 480ms 180ms ease forwards;
-}
-
-@keyframes welcome-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes welcome-fade {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-@keyframes welcome-letter {
-  from {
-    opacity: 0;
-    transform: translateY(0.35em);
-    filter: blur(6px);
-  }
-}
-
-@keyframes welcome-flicker {
-  0%,
-  9%,
-  15%,
-  38%,
-  44%,
-  68%,
-  71%,
-  100% {
-    opacity: 1;
-  }
-  10%,
-  14% {
-    opacity: 0.2;
-  }
-  40%,
-  42% {
-    opacity: 0.5;
-  }
-  69%,
-  70% {
-    opacity: 0.25;
-  }
-}
-
-@keyframes welcome-line {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-@keyframes welcome-glint {
-  0% {
-    transform: translateX(-110%);
-  }
-  35%,
-  100% {
-    transform: translateX(110%);
-  }
-}
-
-@keyframes welcome-blink {
-  50% {
-    opacity: 0.45;
-  }
-}
-
-@keyframes welcome-cut {
-  0% {
-    opacity: 1;
-    transform: rotate(-12deg) scaleX(0);
-  }
-  45% {
-    opacity: 1;
-    transform: rotate(-12deg) scaleX(1);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(-12deg) scaleX(1);
-  }
-}
-
-@keyframes welcome-card-out {
-  to {
-    opacity: 0;
-    transform: scale(1.04);
-    filter: blur(8px);
-  }
-}
-
-@keyframes welcome-out {
-  to {
-    opacity: 0;
-  }
-}
-
-@media (max-width: 720px) {
-  .welcome {
-    padding: calc(36px + var(--safe-t)) 26px 30px;
-  }
-
-  .welcome-card {
-    gap: 16px;
-  }
-
-  .welcome-kanji {
-    font-size: 12px;
-    padding-right: 12px;
-  }
-
-  .welcome-title {
-    font-size: clamp(28px, 8.6vw, 56px);
-  }
-
-  .welcome-stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    row-gap: 16px;
-  }
-
-  .welcome-stat dd {
-    font-size: 21px;
-  }
-}
-
-@media (max-height: 520px) {
-  .welcome {
-    padding-top: calc(24px + var(--safe-t));
-    padding-bottom: 24px;
-  }
-
-  .welcome-main {
-    gap: 9px;
-  }
-
-  .welcome-title {
-    font-size: 40px;
-  }
-
-  .welcome-actions {
-    margin-top: 4px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .welcome,
-  .welcome *,
-  .welcome::after,
-  .welcome-enter::before,
-  .welcome-enter::after {
-    animation: none !important;
-  }
-
-  .welcome.leaving {
-    opacity: 0;
-    transition: opacity 200ms ease;
-  }
-
-  .welcome.awake .welcome-gate {
-    display: none;
-  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -2925,7 +2173,7 @@ body.descending #hud * {
 
 .aura.out {
   opacity: 0;
-  transition: opacity 900ms ease;
+  transition: opacity 500ms ease;
 }
 
 /* Red light pooling at the edges, stronger the faster you fall. The layers
@@ -3181,6 +2429,22 @@ body.portfolio-mode .btn-mode {
   color: var(--red);
 }
 
+/* Say where it leads, where there is room. */
+@media (min-width: 721px) {
+  .btn-mode::after {
+    content: "Portfolio";
+  }
+
+  body.portfolio-mode .btn-mode::after {
+    content: "World";
+  }
+}
+
+body.portfolio-mode .btn-mode {
+  background: #090910;
+  color: var(--bone);
+}
+
 body.welcome-open .btn-mode {
   opacity: 0;
   pointer-events: none;
@@ -3273,1073 +2537,3 @@ body.portfolio-mode .hud-tr {
   z-index: 30;
 }
 
-/* ----- mode transition: portfolio side ----------------------------------- */
-
-/* Shown and hidden at once: the blocks flipping over it are the transition. */
-.portfolio {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-body.portfolio-mode .portfolio {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  cursor: crosshair;
-}
-
-/* ----- background: RONIN kanji rain + scanlines ------------------------- */
-
-.pf-bg {
-  position: fixed;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
-  background: #090910;
-}
-
-.pf-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  opacity: 0;
-  transition: opacity 1.4s cubic-bezier(0.16, 1, 0.3, 1) 200ms;
-}
-
-body.portfolio-mode .pf-canvas {
-  opacity: 1;
-}
-
-/* CRT scanlines over the rain */
-.pf-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0 2px,
-    rgba(0, 0, 0, 0.12) 2px 3px
-  );
-  pointer-events: none;
-  z-index: 1;
-  opacity: 0;
-  transition: opacity 1.6s cubic-bezier(0.16, 1, 0.3, 1) 600ms;
-}
-
-body.portfolio-mode .pf-bg::after {
-  opacity: 1;
-}
-
-/* Vignette overlay — darkens edges so content reads cleanly */
-.pf-bg::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background: radial-gradient(
-    ellipse 70% 60% at 50% 40%,
-    transparent 20%,
-    rgba(9, 9, 16, 0.55) 70%,
-    rgba(9, 9, 16, 0.92)
-  );
-  pointer-events: none;
-}
-
-/* ----- scroll progress bar ----------------------------------------------- */
-
-.pf-progress {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  z-index: 40;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 500ms ease 600ms;
-}
-
-body.portfolio-mode .pf-progress {
-  opacity: 1;
-}
-
-.pf-progress-fill {
-  height: 100%;
-  background: var(--red);
-  box-shadow: 0 0 8px var(--red);
-  transform: scaleX(0);
-  transform-origin: left;
-  will-change: transform;
-}
-
-/* ----- scroll container -------------------------------------------------- */
-
-.pf-scroll {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--stone-2) transparent;
-}
-
-.pf-container {
-  max-width: 860px;
-  margin: 0 auto;
-  padding: 90px 36px 80px;
-}
-
-/* ----- scroll-reveal base ------------------------------------------------ */
-
-.pf-reveal {
-  opacity: 0;
-  transform: translateY(22px);
-  transition:
-    opacity 800ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 800ms cubic-bezier(0.16, 1, 0.3, 1);
-  transition-delay: calc(var(--d, 0) * 80ms);
-}
-
-.pf-reveal.visible {
-  opacity: 1;
-  transform: none;
-}
-
-/* ----- hero -------------------------------------------------------------- */
-
-.pf-hero {
-  min-height: calc(100dvh - 90px);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 16px;
-  padding-bottom: 60px;
-  position: relative;
-}
-
-/* hero side-by-side: text left, hologram right */
-.pf-hero-row {
-  display: flex;
-  align-items: center;
-  gap: 40px;
-}
-
-.pf-hero-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* ---- holographic portrait (right side of hero) ---- */
-.pf-holo {
-  position: relative;
-  flex: none;
-  width: 200px;
-  height: 280px;
-  opacity: 0;
-}
-
-body.portfolio-mode .pf-holo {
-  animation: pf-fade-up 900ms 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pf-holo-frame {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  top: 10px;
-  height: 200px;
-  overflow: hidden;
-  isolation: isolate;
-  background: #000;
-  mix-blend-mode: screen;
-  -webkit-mask-image: radial-gradient(ellipse 50% 52% at 50% 46%, #000 62%, transparent 100%);
-  mask-image: radial-gradient(ellipse 50% 52% at 50% 46%, #000 62%, transparent 100%);
-  animation:
-    holo-float 5s ease-in-out infinite,
-    holo-flicker 6.5s linear infinite;
-}
-
-.pf-holo-img {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 30%;
-  filter: grayscale(1) contrast(1.25) brightness(1.1);
-}
-
-.pf-holo-img.is-default {
-  image-rendering: pixelated;
-}
-
-/* Glitch ghost copy */
-.pf-holo-ghost {
-  z-index: 1;
-  opacity: 0;
-  animation: holo-glitch 4.8s steps(1, end) infinite;
-}
-
-/* Red tint overlay */
-.pf-holo-frame::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background: #ff1e0a;
-  mix-blend-mode: multiply;
-}
-
-/* Scanlines crawling down */
-.pf-holo-frame::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.62) 2px 3px);
-  animation: holo-scan 1.6s linear infinite;
-}
-
-/* Sweep band */
-.pf-holo-sweep {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -20%;
-  height: 40%;
-  z-index: 4;
-  background: linear-gradient(to bottom, transparent 30%, rgba(225, 6, 0, 0.12) 50%, transparent 70%);
-  animation: holo-sweep-move 3.5s ease-in-out infinite;
-}
-
-@keyframes holo-sweep-move {
-  0%, 100% { transform: translateY(-50%); }
-  50% { transform: translateY(300%); }
-}
-
-/* Projector base */
-.pf-holo-base {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 10px;
-  background: var(--charcoal);
-  border: 1px solid var(--stone-2);
-  box-shadow: 0 -4px 20px rgba(225, 6, 0, 0.15);
-}
-
-.pf-holo-base::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 10px;
-  width: 2px;
-  height: 60px;
-  background: linear-gradient(to top, rgba(225, 6, 0, 0.2), transparent);
-}
-
-.pf-label {
-  font: 500 11px/1 var(--font-body);
-  letter-spacing: 0.36em;
-  text-transform: uppercase;
-  color: var(--red);
-  opacity: 0;
-}
-
-body.portfolio-mode .pf-label {
-  animation: pf-fade-up 600ms 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pf-name {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(44px, 8vw, 88px);
-  line-height: 0.95;
-  letter-spacing: -0.02em;
-  color: var(--bone);
-  overflow: hidden;
-}
-
-.pf-word {
-  display: inline-block;
-  opacity: 0;
-  transform: translateY(0.4em);
-  filter: blur(8px);
-}
-
-body.portfolio-mode .pf-word {
-  animation: pf-word-in 800ms calc(400ms + var(--w, 0) * 80ms) cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes pf-word-in {
-  to {
-    opacity: 1;
-    transform: none;
-    filter: blur(0);
-  }
-}
-
-.pf-rule {
-  width: 0;
-  height: 2px;
-  background: var(--red);
-  box-shadow: 0 0 12px var(--red);
-}
-
-body.portfolio-mode .pf-rule {
-  animation: pf-rule-draw 900ms 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes pf-rule-draw {
-  to {
-    width: min(220px, 40%);
-  }
-}
-
-.pf-role {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 500;
-  color: var(--bone);
-  opacity: 0;
-}
-
-body.portfolio-mode .pf-role {
-  animation: pf-fade-up 600ms 850ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pf-focus {
-  margin: 0;
-  font-size: 15px;
-  color: var(--steel);
-  opacity: 0;
-}
-
-body.portfolio-mode .pf-focus {
-  animation: pf-fade-up 600ms 950ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes pf-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* hero meta line (since + last active) */
-.pf-hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  margin-top: 4px;
-  opacity: 0;
-}
-
-body.portfolio-mode .pf-hero-meta {
-  animation: pf-fade-up 600ms 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pf-meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font: 400 13px/1.4 var(--font-body);
-  color: var(--steel);
-}
-
-.pf-meta-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--red);
-  flex-shrink: 0;
-}
-
-/* hero links as bordered buttons */
-.pf-hero-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 10px;
-  opacity: 0;
-}
-
-body.portfolio-mode .pf-hero-links {
-  animation: pf-fade-up 600ms 1050ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pf-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
-  font: 500 13px/1 var(--font-body);
-  letter-spacing: 0.03em;
-  color: var(--bone);
-  text-decoration: none;
-  border: 1px solid var(--stone-2);
-  background: rgba(14, 14, 16, 0.5);
-  transition: border-color 300ms ease, background 300ms ease, box-shadow 300ms ease, transform 300ms ease;
-}
-
-.pf-btn:hover {
-  border-color: var(--red);
-  background: rgba(225, 6, 0, 0.08);
-  box-shadow: 0 0 16px rgba(225, 6, 0, 0.15);
-  transform: translateY(-1px);
-  color: #fff;
-}
-
-/* platform chips */
-.pf-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  opacity: 0;
-}
-
-body.portfolio-mode .pf-hero .pf-chips {
-  animation: pf-fade-up 600ms 1150ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pf-chips-sm {
-  margin-top: 10px;
-  opacity: 1;
-}
-
-.pf-chip {
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  color: var(--steel);
-  border: 1px solid rgba(138, 143, 152, 0.2);
-  padding: 4px 12px;
-  transition: border-color 250ms ease, color 250ms ease;
-}
-
-.pf-chip:hover {
-  border-color: var(--steel);
-  color: var(--bone);
-}
-
-/* scroll cue at hero bottom */
-.pf-scroll-cue {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  opacity: 0;
-}
-
-body.portfolio-mode .pf-scroll-cue {
-  animation: pf-fade-up 600ms 1600ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pf-scroll-text {
-  font: 500 10px/1 var(--font-body);
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--steel);
-}
-
-.pf-scroll-arrow {
-  width: 12px;
-  height: 12px;
-  border-right: 1px solid var(--steel);
-  border-bottom: 1px solid var(--steel);
-  transform: rotate(45deg);
-  animation: pf-bounce 1.8s ease-in-out infinite;
-}
-
-@keyframes pf-bounce {
-  0%, 100% {
-    transform: rotate(45deg) translate(0, 0);
-    opacity: 0.5;
-  }
-  50% {
-    transform: rotate(45deg) translate(3px, 3px);
-    opacity: 1;
-  }
-}
-
-/* ----- at-a-glance strip ------------------------------------------------- */
-
-.pf-glance {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 24px 40px;
-  padding: 36px 0 20px;
-  border-bottom: 1px solid var(--stone-2);
-  margin-bottom: 8px;
-}
-
-.pf-glance-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 56px;
-}
-
-.pf-glance-num {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 28px;
-  line-height: 1;
-  color: var(--bone);
-}
-
-.pf-glance-label {
-  font: 400 11px/1 var(--font-body);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--steel);
-}
-
-/* ----- sections ---------------------------------------------------------- */
-
-.pf-section {
-  padding: 56px 0;
-}
-
-.pf-section-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 28px;
-}
-
-.pf-section-label {
-  font: 500 10px/1 var(--font-body);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--red);
-}
-
-.pf-section-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 28px;
-  letter-spacing: -0.01em;
-  color: var(--bone);
-}
-
-.pf-count {
-  margin-left: auto;
-  font: 500 12px/1 var(--font-body);
-  color: var(--steel);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ----- stat cards (glass) ------------------------------------------------ */
-
-.pf-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-}
-
-.pf-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 22px 20px;
-  background: rgba(26, 26, 29, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border-left: 2px solid var(--red);
-  transition: border-color 300ms ease, background 300ms ease, box-shadow 300ms ease, transform 300ms ease;
-}
-
-.pf-stat:hover {
-  background: rgba(225, 6, 0, 0.06);
-  border-color: var(--red);
-  box-shadow: 0 4px 24px rgba(225, 6, 0, 0.1);
-  transform: translateY(-2px);
-}
-
-.pf-stat-label {
-  font: 500 10px/1 var(--font-body);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--steel);
-}
-
-.pf-stat-num {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 34px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--bone);
-}
-
-.pf-stat-num.dash {
-  color: var(--steel);
-}
-
-.pf-stat-note {
-  font: 400 11px/1.3 var(--font-body);
-  color: var(--steel);
-  margin-top: 4px;
-  opacity: 0.7;
-}
-
-/* category breakdown bars */
-.pf-breakdown {
-  margin-top: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.pf-bar-row {
-  display: grid;
-  grid-template-columns: 1fr 2fr auto;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.04);
-}
-
-.pf-bar-row:first-child {
-  border-top: 0;
-}
-
-.pf-bar-name {
-  font-size: 13px;
-  color: var(--steel);
-}
-
-.pf-bar-track {
-  position: relative;
-  height: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.pf-bar-fill {
-  position: absolute;
-  inset: 0;
-  background: var(--red);
-  box-shadow: 0 0 10px rgba(225, 6, 0, 0.5);
-  border-radius: 3px;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.pf-bar-fill.go {
-  transform: scaleX(var(--w, 0));
-}
-
-.pf-bar-num {
-  min-width: 2ch;
-  text-align: right;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  color: var(--bone);
-}
-
-/* ----- glass cards ------------------------------------------------------- */
-
-.pf-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
-}
-
-.pf-card-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.pf-card {
-  position: relative;
-  padding: 20px 22px;
-  background: rgba(26, 26, 29, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  transition: border-color 300ms ease, background 300ms ease, box-shadow 300ms ease, transform 300ms ease;
-}
-
-.pf-card:hover {
-  border-color: rgba(225, 6, 0, 0.3);
-  background: rgba(26, 26, 29, 0.7);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(225, 6, 0, 0.1);
-  transform: translateY(-3px);
-}
-
-.pf-card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.pf-card-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 15px;
-  color: var(--bone);
-  line-height: 1.35;
-}
-
-.pf-card-link {
-  text-decoration: none;
-  border-bottom: 1px solid rgba(225, 6, 0, 0.4);
-  padding-bottom: 1px;
-  transition: border-color 250ms ease, color 250ms ease;
-}
-
-.pf-card-link:hover {
-  color: #fff;
-  border-color: var(--red);
-}
-
-.pf-card-date {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--steel);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.pf-card-body {
-  margin: 10px 0 0;
-  font-size: 13px;
-  color: var(--steel);
-  line-height: 1.6;
-}
-
-.pf-card-preview {
-  font-style: italic;
-  opacity: 0.7;
-}
-
-.pf-badge {
-  display: inline-block;
-  margin-top: 12px;
-  padding: 5px 14px;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 13px;
-  color: var(--bone);
-  background: rgba(225, 6, 0, 0.1);
-  border: 1px solid rgba(225, 6, 0, 0.4);
-  box-shadow: 0 0 12px rgba(225, 6, 0, 0.1);
-}
-
-/* goal card done state */
-.pf-goal.done {
-  border-left: 2px solid var(--red);
-}
-
-.pf-check {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: transparent;
-  position: relative;
-  transition: border-color 300ms ease, background 300ms ease, box-shadow 300ms ease;
-}
-
-.pf-check.done {
-  border-color: var(--red);
-  background: rgba(225, 6, 0, 0.15);
-  box-shadow: 0 0 10px rgba(225, 6, 0, 0.2);
-}
-
-.pf-check.done::after {
-  content: "";
-  position: absolute;
-  left: 5px;
-  top: 1px;
-  width: 5px;
-  height: 10px;
-  border: solid var(--red);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-
-/* ----- timeline (journey) ------------------------------------------------ */
-
-.pf-timeline {
-  position: relative;
-  padding-left: 48px;
-}
-
-.pf-tl-line {
-  position: absolute;
-  left: 17px;
-  top: 8px;
-  bottom: 8px;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.pf-tl-line::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--red);
-  transform: scaleY(0);
-  transform-origin: top;
-  transition: transform 1200ms cubic-bezier(0.16, 1, 0.3, 1) 300ms;
-}
-
-.pf-timeline.visible .pf-tl-line::after,
-.pf-section.visible .pf-tl-line::after {
-  transform: scaleY(1);
-}
-
-.pf-tl-step {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 0;
-}
-
-.pf-tl-dot {
-  position: absolute;
-  left: -40px;
-  width: 11px;
-  height: 11px;
-  border: 2px solid var(--stone-2);
-  border-radius: 50%;
-  background: #090910;
-  transition: border-color 400ms ease, box-shadow 400ms ease;
-  z-index: 1;
-}
-
-.pf-tl-step.visible .pf-tl-dot {
-  border-color: var(--red);
-  box-shadow: 0 0 10px rgba(225, 6, 0, 0.4);
-}
-
-.pf-tl-num {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 12px;
-  color: var(--steel);
-  min-width: 20px;
-}
-
-.pf-tl-label {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--bone);
-}
-
-/* ----- footer ------------------------------------------------------------ */
-
-.pf-footer {
-  padding: 48px 0 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.pf-footer-rule {
-  width: 32px;
-  height: 1px;
-  background: var(--red);
-  box-shadow: 0 0 8px rgba(225, 6, 0, 0.3);
-}
-
-.pf-footer-text {
-  font-size: 12px;
-  color: var(--steel);
-  letter-spacing: 0.08em;
-}
-
-.pf-footer-mark {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 14px;
-  color: rgba(225, 6, 0, 0.3);
-  letter-spacing: 0.1em;
-}
-
-/* ----- responsive -------------------------------------------------------- */
-
-@media (max-width: 720px) {
-  .pf-container {
-    padding: 80px 22px 60px;
-  }
-
-  .pf-name {
-    font-size: clamp(36px, 10vw, 64px);
-  }
-
-  .pf-stat-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .pf-card-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .pf-card-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .pf-card-date {
-    margin-left: 0;
-  }
-
-  .pf-section-title {
-    font-size: 22px;
-  }
-
-  .pf-hero {
-    min-height: calc(100dvh - 80px);
-  }
-
-  .pf-hero-row {
-    flex-direction: column-reverse;
-    gap: 24px;
-    align-items: flex-start;
-  }
-
-  .pf-holo {
-    width: 140px;
-    height: 200px;
-    align-self: center;
-  }
-
-  .pf-holo-frame {
-    height: 140px;
-  }
-}
-
-@media (max-width: 480px) {
-  .pf-container {
-    padding: 72px 16px 48px;
-  }
-
-  .pf-stat-grid {
-    gap: 10px;
-  }
-
-  .pf-stat {
-    padding: 16px 14px;
-  }
-
-  .pf-stat-num {
-    font-size: 26px;
-  }
-
-  .pf-bar-row {
-    grid-template-columns: 1fr 1.5fr auto;
-    gap: 10px;
-  }
-}
-
-/* ----- reduced motion ---------------------------------------------------- */
-
-@media (prefers-reduced-motion: reduce) {
-  /* No blocks under reduced motion: a short cross-fade instead. */
-  .portfolio {
-    transition:
-      opacity 200ms ease,
-      visibility 0s linear 200ms;
-  }
-
-  body.portfolio-mode .portfolio {
-    transition:
-      opacity 200ms ease,
-      visibility 0s;
-  }
-
-  .pf-reveal {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
-
-  .pf-word,
-  .pf-label,
-  .pf-role,
-  .pf-focus,
-  .pf-hero-links,
-  .pf-chips,
-  .pf-scroll-cue {
-    opacity: 1;
-  }
-
-  body.portfolio-mode .pf-word,
-  body.portfolio-mode .pf-label,
-  body.portfolio-mode .pf-role,
-  body.portfolio-mode .pf-focus,
-  body.portfolio-mode .pf-hero-links,
-  body.portfolio-mode .pf-chips,
-  body.portfolio-mode .pf-scroll-cue,
-  body.portfolio-mode .pf-rule {
-    animation: none;
-    opacity: 1;
-    width: min(220px, 40%);
-    filter: none;
-    transform: none;
-  }
-
-  .pf-scroll-arrow {
-    animation: none;
-  }
-
-  body.portfolio-mode .pf-canvas {
-    opacity: 0.25;
-  }
-
-  body.portfolio-mode .pf-bg::after {
-    opacity: 0;
-  }
-
-  .pf-bar-fill {
-    transition: none;
-  }
-
-  .pf-bar-fill.go {
-    transform: scaleX(var(--w, 0));
-  }
-}

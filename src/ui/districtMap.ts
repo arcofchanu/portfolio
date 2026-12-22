@@ -11,6 +11,8 @@ export interface DistrictMap {
   svg: SVGSVGElement;
   /** Move your marker (ground position and look direction). */
   setHere(x: number, z: number, yaw: number): void;
+  /** Light a section's kanji once you have been there (the minimap). */
+  setFound(zone: ZoneId): void;
   /** Highlight the section you are in (null: none). */
   setCurrent(zone: ZoneId | null): void;
 }
@@ -35,7 +37,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 const NAME_LINES: Partial<Record<ZoneId, string[]>> = {
   shrine: ["Shrine of", "Blades"],
   archive: ["Scroll", "Archive"],
-  sealed: ["Sealed", "Districts"],
+  cave: ["Hidden", "Cave"],
 };
 
 export function districtMap(opts: MapOptions): DistrictMap {
@@ -47,6 +49,7 @@ export function districtMap(opts: MapOptions): DistrictMap {
 
   const zoneRects = new Map<ZoneId, SVGRectElement>();
   const labels: SVGElement[] = [];
+  const kanjiOf = new Map<ZoneId, SVGElement>();
   for (const z of ZONES) {
     const g = svg("g", {}, opts.travel ? "zone go" : "zone");
     const title = svg("title", {});
@@ -66,6 +69,7 @@ export function districtMap(opts: MapOptions): DistrictMap {
     const kanji = svg("text", { x: cx, y: cy - (opts.names ? 1.4 + lines.length * 1.3 : 0), "text-anchor": anchor }, "zone-kanji");
     kanji.textContent = z.kanji;
     labels.push(kanji);
+    kanjiOf.set(z.id, kanji);
     lines.forEach((line, i) => {
       const name = svg("text", { x: cx, y: cy + 1.6 + i * 2.7, "text-anchor": anchor }, "zone-name");
       name.textContent = line;
@@ -87,6 +91,9 @@ export function districtMap(opts: MapOptions): DistrictMap {
       you.setAttribute("transform", `translate(${x.toFixed(2)} ${z.toFixed(2)}) scale(${opts.marker ?? 1})`);
       heading.setAttribute("x2", (Math.sin(yaw) * 3.4).toFixed(2));
       heading.setAttribute("y2", (Math.cos(yaw) * 3.4).toFixed(2));
+    },
+    setFound(zone) {
+      kanjiOf.get(zone)?.classList.add("found");
     },
     setCurrent(zone) {
       if (zone === current) return;

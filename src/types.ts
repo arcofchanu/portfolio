@@ -92,13 +92,18 @@ export interface Tool {
   image?: string;
 }
 
-export interface Goal {
+/** One enchanted chest in the cave: a link, a write-up, or both. */
+export interface Chest {
   title: string;
-  note: string;
-  /** true opens the gate. */
-  done: boolean;
-  /** ISO date the goal was hit, or empty string. */
-  doneDate: string;
+  /** Who wrote it, or empty string. */
+  by: string;
+  /** Where the chest leads (http or https), or empty string. */
+  url: string;
+  /** ISO date, or empty string. */
+  date: string;
+  tags: string[];
+  /** Markdown, or empty string. */
+  body: string;
 }
 
 export interface Progress {
@@ -112,6 +117,6 @@ export interface Progress {
   writeups: Writeup[];
   /** One workbench item per entry. */
   tools: Tool[];
-  /** First three map to the three gates. */
-  goals: Goal[];
+  /** One floating chest per entry. */
+  chests: Chest[];
 }

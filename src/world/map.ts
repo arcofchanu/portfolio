@@ -3,7 +3,7 @@
  * 1 m walk grid with A* pathfinding.
  *
  * World coordinates: x runs west → east (-45 .. 45), z runs north → south
- * (-35 .. 35). North is -z. Ground is y = 0.
+ * (-35 .. 35). North is -z. Ground is y = 0, except in the cave (groundY).
  */
 
 export const WORLD = {
@@ -22,7 +22,7 @@ export type ZoneId =
   | "shrine"
   | "archive"
   | "forge"
-  | "sealed";
+  | "cave";
 
 export type GroundKind =
   | "paving"
@@ -59,7 +59,7 @@ export const ZONES: Zone[] = [
   { id: "shrine", name: "Shrine of Blades", kanji: "刃", rect: { x0: -44, z0: -14, x1: -20, z1: 6 }, ground: "gravel" },
   { id: "archive", name: "Scroll Archive", kanji: "巻", rect: { x0: 20, z0: -14, x1: 44, z1: 6 }, ground: "grid" },
   { id: "forge", name: "Forge", kanji: "鍛", rect: { x0: -44, z0: 14, x1: -22, z1: 32 }, ground: "scorched" },
-  { id: "sealed", name: "Sealed Districts", kanji: "封", rect: { x0: 22, z0: 14, x1: 44, z1: 32 }, ground: "cracked" },
+  { id: "cave", name: "Hidden Cave", kanji: "窟", rect: { x0: 22, z0: 14, x1: 44, z1: 32 }, ground: "cracked" },
 ];
 
 export const ZONE_BY_ID: Record<ZoneId, Zone> = Object.fromEntries(
@@ -75,7 +75,7 @@ export const ROADS: Rect[] = [
   { x0: -12, z0: 12, x1: -8, z1: 24 }, // south-west corridor
   { x0: -22, z0: 19, x1: -8, z1: 23 }, // → forge
   { x0: 8, z0: 12, x1: 12, z1: 24 }, // south-east corridor
-  { x0: 8, z0: 19, x1: 22, z1: 23 }, // → sealed districts
+  { x0: 8, z0: 19, x1: 22, z1: 23 }, // → hidden cave
 ];
 
 export const CANAL: Rect = { x0: -16, z0: -17, x1: 16, z1: -14 };
@@ -91,12 +91,49 @@ export const SLOTS = {
   racks: Array.from({ length: 7 }, (_, k) => ({ x: -42.5, z: -9 + k * 2 })),
   shelves: Array.from({ length: 7 }, (_, k) => ({ x: 42.5, z: -9 + k * 2 })),
   benches: Array.from({ length: 6 }, (_, k) => ({ x: -42 + k * 3.4, z: 16.5 })),
-  gates: Array.from({ length: 3 }, (_, k) => ({ x: 38, z: 17 + k * 6 })),
+  chests: [
+    { x: 35.4, z: 16.5 },
+    { x: 38.5, z: 15.8 },
+    { x: 41.5, z: 17.5 },
+    { x: 42.5, z: 21.5 },
+    { x: 42.2, z: 25.5 },
+    { x: 39.5, z: 29.5 },
+    { x: 35.6, z: 28.6 },
+  ],
 };
 
-/** Yard behind gate k (walkable only when the goal is done). */
-export function gateYard(k: number): Rect {
-  return { x0: 39, z0: 14 + k * 6, x1: 44, z1: 20 + k * 6 };
+/** The cave: steps go down eastwards between z0 and z1, from x0 (street level) to x1 (the chamber floor). */
+export const CAVE = {
+  floorY: -4,
+  x0: 22.5,
+  x1: 31.5,
+  z0: 18.8,
+  z1: 23.2,
+  /** Where the roof starts. */
+  mouthX: 27.2,
+  chamber: { x: 37.9, z: 23, rx: 6.6, rz: 9.1 },
+} as const;
+
+/** The crystal in the middle of the chamber, under the hole in its roof. */
+export const CAVE_HEART: Pt = { x: 37.6, z: 22.8 };
+
+/** Point at angle `a` on a rounded-square outline. */
+export function caveOutline(a: number, cx: number, cz: number, rx: number, rz: number): Pt {
+  const f = (v: number): number => Math.sign(v) * Math.pow(Math.abs(v), 2 / 2.6);
+  return { x: cx + rx * f(Math.cos(a)), z: cz + rz * f(Math.sin(a)) };
+}
+
+/** Is the point inside the chamber, at least `inset` metres from its wall line? */
+function inChamber(x: number, z: number, inset = 0): boolean {
+  const c = CAVE.chamber;
+  return Math.pow(Math.abs(x - c.x) / (c.rx - inset), 2.6) + Math.pow(Math.abs(z - c.z) / (c.rz - inset), 2.6) < 1;
+}
+
+/** Height of the ground: 0 in the streets, falling to CAVE.floorY down the cave steps. */
+export function groundY(x: number, z: number): number {
+  if (x <= CAVE.x0) return 0;
+  if (z > CAVE.z0 && z < CAVE.z1 && x < CAVE.x1 + 1) return Math.max(CAVE.floorY, (CAVE.floorY * (x - CAVE.x0)) / (CAVE.x1 - CAVE.x0));
+  return inChamber(x, z) ? CAVE.floorY : 0;
 }
 
 /**
@@ -160,7 +197,7 @@ export function pointInPolygon(poly: readonly Pt[], x: number, z: number): boole
 export const SIGNPOST: Pt = { x: 3.4, z: 9.4 };
 
 /** The sections on the direction board, top board first. */
-export const SIGNPOST_ZONES: ZoneId[] = ["arena", "shrine", "archive", "forge", "sealed", "dojo"];
+export const SIGNPOST_ZONES: ZoneId[] = ["arena", "shrine", "archive", "forge", "cave", "dojo"];
 
 /** Where "Walk there" takes you in each section: just inside it, on the way in. */
 export const ZONE_ENTRY: Record<ZoneId, Pt> = {
@@ -170,7 +207,7 @@ export const ZONE_ENTRY: Record<ZoneId, Pt> = {
   shrine: { x: -23, z: 0 },
   archive: { x: 23, z: 0 },
   forge: { x: -25, z: 21 },
-  sealed: { x: 25, z: 21 },
+  cave: { x: 33, z: 21 },
 };
 
 export const LANDMARKS = {
@@ -241,7 +278,7 @@ export const LANTERNS: LanternSpot[] = [
   { x: 10, z: 25.5, kind: "paper" },
   { x: -23, z: 18.4, kind: "paper" },
   { x: 23, z: 18.4, kind: "paper" },
-  // forge / sealed forecourts
+  // forge / cave forecourts
   { x: -26, z: 30.5, kind: "paper" },
   { x: 26, z: 30.5, kind: "paper" },
   // shrine stone lanterns
@@ -568,6 +605,14 @@ export function createBaseGrid(): WalkGrid {
   const grid = new WalkGrid();
   for (const z of ZONES) grid.carve(z.rect);
   for (const r of ROADS) grid.carve(r);
+  // The cave: only the steps and the chamber floor can be walked on.
+  grid.block({ ...ZONE_BY_ID.cave.rect, x1: WORLD.maxX });
+  grid.carve({ x0: 22, z0: 19, x1: 33, z1: 23 });
+  for (let x = 31; x < WORLD.maxX; x++) {
+    for (let z = 13; z < 33; z++) {
+      if ([0, 1].every((i) => [0, 1].every((j) => inChamber(x + i, z + j, 0.5)))) grid.carve({ x0: x, z0: z, x1: x + 1, z1: z + 1 });
+    }
+  }
   grid.block(CANAL);
   grid.carve({ x0: BRIDGE.x0, z0: CANAL.z0, x1: BRIDGE.x1, z1: CANAL.z1 });
   return grid;

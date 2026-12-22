@@ -35,8 +35,8 @@ function el(tag: string, className: string, text?: string): HTMLElement {
 }
 
 /** After touchdown the frame lingers this long, then fades. */
-const LINGER_MS = 1100;
-const FADE_MS = 900;
+const LINGER_MS = 650;
+const FADE_MS = 500;
 /** The readout changes at most this often (text changes cost a layout). */
 const READOUT_MS = 90;
 

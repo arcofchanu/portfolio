@@ -18,7 +18,7 @@ import { writeupImage } from "../content";
 import { DASH, daysSince, fmtDate, fmtNum, fmtText, plural } from "../format";
 import { defaultToolImageUrl } from "../toolImage";
 import { setPortrait } from "../portrait";
-import type { Progress, Goal, Win } from "../types";
+import type { Progress, Win } from "../types";
 import type { InteractKind } from "../world/build";
 import { SIGNPOST, SIGNPOST_ZONES, ZONE_BY_ID, ZONE_ENTRY, zoneAt, type Pt, type ZoneId } from "../world/map";
 import { districtMap } from "./districtMap";
@@ -46,7 +46,7 @@ interface PanelOptions {
   onTravel?: (zone: ZoneId) => void;
 }
 
-type ItemKind = "blades" | "scrolls" | "forge";
+type ItemKind = "blades" | "scrolls" | "forge" | "chests";
 
 // ---------------------------------------------------------------------------
 //  Tiny DOM helpers (textContent only, never innerHTML with data)
@@ -423,14 +423,28 @@ function toolsList(p: Progress, selected?: number, navigate?: Navigate): HTMLEle
   return rows;
 }
 
+function chestsList(p: Progress, navigate?: Navigate): HTMLElement {
+  if (!p.chests.length) return emptyNote(ITEM_META.chests.empty);
+  const rows = el("ul", "rows");
+  p.chests.forEach((c, i) => {
+    const title = entryTitle(c.title, navigate && (() => navigate({ kind: "chests", index: i })));
+    const row = el("li", "row", el("span", "t", title), el("span", "date", c.date ? fmtDate(c.date) : ""), c.by ? el("span", "d", `by ${c.by}`) : null);
+    const tags = tagList(c.tags);
+    if (tags) row.append(tags);
+    rows.append(row);
+  });
+  return rows;
+}
+
 const ITEM_META: Record<ItemKind, { noun: string; all: string; empty: string }> = {
   blades: { noun: "Blade", all: "All wins", empty: "No blades yet. Add a file to content/shrine and the first stand holds a katana." },
   scrolls: { noun: "Scroll", all: "All write-ups", empty: "The shelves are dark. Add a write-up to content/archive and it lights one." },
   forge: { noun: "Tool", all: "All tools", empty: "Every bench is empty. Add a tool to content/forge." },
+  chests: { noun: "Chest", all: "All chests", empty: "No chests yet. Paste a link or a write-up into a file in content/cave and one floats up here." },
 };
 
 function itemCount(kind: ItemKind, p: Progress): number {
-  return kind === "blades" ? p.wins.length : kind === "scrolls" ? p.writeups.length : p.tools.length;
+  return entryTitles(kind, p).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -484,6 +498,23 @@ const SCROLL: Pixel[] = (() => {
   return px;
 })();
 
+/** 16×16 pixel chest, lid ajar with light in the gap. */
+const CHEST: Pixel[] = (() => {
+  const px: Pixel[] = [];
+  const wood = "#7a3322";
+  const gold = "#d8a040";
+  for (let x = 2; x <= 13; x++) {
+    const band = x === 2 || x === 3 || x === 12 || x === 13;
+    if (x > 2 && x < 13) px.push([x, 3, band ? gold : wood]);
+    for (let y = 4; y <= 6; y++) px.push([x, y, band ? gold : wood]);
+    px.push([x, 7, "#ffd9a0"]);
+    for (let y = 8; y <= 12; y++) px.push([x, y, band || y === 8 || y === 12 ? gold : wood]);
+  }
+  px.push([7, 6, PX.red], [8, 6, PX.red], [7, 9, PX.red], [8, 9, PX.red]);
+  px.push([1, 1, gold], [14, 2, gold], [8, 1, PX.red], [4, 15, gold], [11, 15, gold]); // sparks: it floats
+  return px;
+})();
+
 function pixelIcon(pixels: Pixel[]): SVGSVGElement {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg");
@@ -504,12 +535,13 @@ function pixelIcon(pixels: Pixel[]): SVGSVGElement {
 }
 
 function entryTitles(kind: ItemKind, p: Progress): string[] {
-  return kind === "blades" ? p.wins.map((w) => w.title) : kind === "scrolls" ? p.writeups.map((w) => w.title) : p.tools.map((t) => t.name);
+  if (kind === "forge") return p.tools.map((t) => t.name);
+  return (kind === "blades" ? p.wins : kind === "scrolls" ? p.writeups : p.chests).map((e) => e.title);
 }
 
-/** An entry's logo: a pixel katana or scroll, or the tool's own picture. */
+/** An entry's logo: a pixel katana, scroll or chest, or the tool's own picture. */
 function entryLogo(kind: ItemKind, p: Progress, i: number): Element {
-  if (kind !== "forge") return pixelIcon(kind === "blades" ? KATANA : SCROLL);
+  if (kind !== "forge") return pixelIcon(kind === "blades" ? KATANA : kind === "scrolls" ? SCROLL : CHEST);
   const thumb = toolPicture(p.tools[i].image, "", "thumb");
   thumb.loading = "lazy";
   return thumb;
@@ -577,6 +609,7 @@ function itemDialog(kind: ItemKind, index: number, p: Progress, navigate?: Navig
   let tags: string[] = [];
   let body: HTMLElement | null = null;
   let rank: HTMLElement | null = null;
+  let by = "";
   if (kind === "blades") {
     const w = p.wins[index];
     title = w.title;
@@ -592,6 +625,14 @@ function itemDialog(kind: ItemKind, index: number, p: Progress, navigate?: Navig
     body = w.body.trim()
       ? renderMarkdown(w.body, writeupImage)
       : emptyNote("Nothing written yet. Write the scroll below the --- block in its file in content/archive.");
+  } else if (kind === "chests") {
+    const c = p.chests[index];
+    title = c.title;
+    date = c.date;
+    url = c.url;
+    tags = c.tags;
+    by = c.by;
+    body = c.body.trim() ? renderMarkdown(c.body, writeupImage) : c.url ? null : emptyNote("This chest is empty. Paste a link or a write-up into its file in content/cave.");
   } else {
     const t = p.tools[index];
     title = t.name;
@@ -601,6 +642,7 @@ function itemDialog(kind: ItemKind, index: number, p: Progress, navigate?: Navig
   }
   detail.append(el("div", "label", `${meta.noun} ${index + 1} of ${count}`));
   detail.append(el("h3", "detail-title", fmtText(title)));
+  if (by) detail.append(el("p", "detail-text", `by ${by}`));
   if (rank) detail.append(rank);
   if (text) detail.append(el("p", "detail-text", text));
   const metaRow = el("div", "detail-meta");
@@ -616,28 +658,11 @@ function itemDialog(kind: ItemKind, index: number, p: Progress, navigate?: Navig
       button("Next →", "btn-ghost next", () => navigate({ kind, index: (index + 1) % count })),
     );
   }
-  const lb = kind === "forge" ? linkButton("Open tool", url) : null;
+  const lb = kind === "forge" ? linkButton("Open tool", url) : kind === "chests" && isValidHttpUrl(url) ? linkButton(`Open ${new URL(url).hostname.replace(/^www\./, "")}`, url) : null;
   if (lb) nav.append(lb);
   if (nav.childElementCount) detail.append(nav);
   if (body) detail.append(body);
   return [detail];
-}
-
-function gateDetail(goal: Goal | undefined, index: number): HTMLElement[] {
-  if (!goal) {
-    return [
-      el("div", "section", el("span", "pill", "Sealed")),
-      emptyNote(`No goal assigned to gate ${index + 1}. Add a file to content/sealed to name what unseals it.`),
-    ];
-  }
-  const pill = el("span", goal.done ? "pill open" : "pill", goal.done ? "Unsealed" : "Sealed");
-  const out: HTMLElement[] = [
-    el("div", "section", pill),
-    el("div", "section", label("Goal"), el("div", "value", fmtText(goal.title))),
-  ];
-  if (goal.note) out.push(el("div", "section", label("Note"), el("div", "value", goal.note)));
-  out.push(el("div", "section", label(goal.done ? "Unsealed on" : "Status"), el("div", goal.done && goal.doneDate ? "value" : "dash", goal.done ? fmtDate(goal.doneDate) : "Still sealed. The gate opens when done is set to true.")));
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -665,8 +690,8 @@ function sectionNote(zone: ZoneId, p: Progress): string {
       return plural(p.writeups.length, "scroll");
     case "forge":
       return plural(p.tools.length, "tool");
-    case "sealed":
-      return p.goals.length ? `${p.goals.filter((g) => g.done).length} of ${p.goals.length} gates unsealed` : "No goals written yet";
+    case "cave":
+      return plural(p.chests.length, "floating chest");
     default:
       return "Koi pond, the informant, the cat";
   }
@@ -705,10 +730,8 @@ function informantLines(p: Progress): string[] {
 
   lines.push(`${plural(p.wins.length, "blade")} in the shrine. ${plural(p.writeups.length, "scroll")} in the archive.`);
 
-  const open = p.goals.filter((g) => !g.done);
-  if (open.length) lines.push(`${plural(open.length, "gate")} still sealed. Next: ${open[0].title}.`);
-  else if (p.goals.length) lines.push("Every gate is open. Time to write new goals.");
-  else lines.push("No goals written yet. The gates stay sealed until you name them.");
+  if (p.chests.length) lines.push(`${plural(p.chests.length, "chest")} floating in the cave, south-east. Latest: ${p.chests[p.chests.length - 1].title}.`);
+  else lines.push("There is a cave under the south-east corner. Nothing in it yet.");
 
   lines.push(`${plural(p.tools.length, "tool")} on the forge benches.`);
 
@@ -726,24 +749,7 @@ function indexView(p: Progress, animate: boolean, navigate?: Navigate): HTMLElem
   out.push(el("div", "section", sectionTitle("刃", "Blades", p.wins.length), bladesList(p, undefined, navigate)));
   out.push(el("div", "section", sectionTitle("巻", "Scrolls", p.writeups.length), scrollsList(p, undefined, navigate)));
   out.push(el("div", "section", sectionTitle("鍛", "Forge", p.tools.length), toolsList(p, undefined, navigate)));
-  const goals = el("div", "section", sectionTitle("封", "Sealed districts", p.goals.length));
-  if (p.goals.length) {
-    const rows = el("ul", "rows");
-    p.goals.forEach((g) => {
-      rows.append(
-        el(
-          "li",
-          "row",
-          el("span", "t", fmtText(g.title)),
-          el("span", g.done ? "pill open" : "pill", g.done ? "Unsealed" : "Sealed"),
-          g.note ? el("span", "d", g.note) : null,
-          g.done && g.doneDate ? el("span", "d", `Unsealed ${fmtDate(g.doneDate)}`) : null,
-        ),
-      );
-    });
-    goals.append(rows);
-  } else goals.append(emptyNote("No goals written yet."));
-  out.push(goals);
+  out.push(el("div", "section", sectionTitle("窟", "Hidden cave", p.chests.length), chestsList(p, navigate)));
   const days = daysSince(p.lastActive);
   out.push(el("div", "section", label("Last active"), el("div", "value", `${fmtDate(p.lastActive)}${days !== null ? ` · ${plural(days, "day")} ago` : ""}`)));
   return out;
@@ -864,8 +870,9 @@ export function createPanels(progress: Progress, opts: PanelOptions): Panels {
           break;
         case "blades":
         case "scrolls":
-        case "forge": {
-          const head = { blades: ["刃", "Shrine of Blades"], scrolls: ["巻", "Scroll Archive"], forge: ["鍛", "Forge"] }[action.kind];
+        case "forge":
+        case "chests": {
+          const head = { blades: ["刃", "Shrine of Blades"], scrolls: ["巻", "Scroll Archive"], forge: ["鍛", "Forge"], chests: ["窟", "Hidden Cave"] }[action.kind];
           const count = itemCount(action.kind, progress);
           // Central stands (altar, terminal, furnace, anvil) and empty slots open
           // without an index: every entry as a tile, logo and title only.
@@ -878,9 +885,6 @@ export function createPanels(progress: Progress, opts: PanelOptions): Panels {
           });
           return action;
         }
-        case "gate":
-          show("封", `Gate ${action.index + 1}`, gateDetail(progress.goals[action.index], action.index));
-          break;
         case "informant":
           openInformant();
           break;

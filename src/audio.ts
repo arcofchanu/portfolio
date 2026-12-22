@@ -6,7 +6,7 @@
  */
 
 import type { InteractKind } from "./world/build";
-import { BRIDGE, CANAL, LANDMARKS, POND, ZONE_BY_ID, zoneAt, type GroundKind, type Pt, type Rect, type ZoneId } from "./world/map";
+import { CAVE, groundY, BRIDGE, CANAL, LANDMARKS, POND, ZONE_BY_ID, zoneAt, type GroundKind, type Pt, type Rect, type ZoneId } from "./world/map";
 
 const STORE_KEY = "ronin-sound";
 /** Ambient beds are re-mixed at this rate, not every frame. */
@@ -34,7 +34,6 @@ const GONG: Partial3[] = [
 ];
 const ANVIL: Partial3[] = [[1, 0.5, 1.5], [2.37, 0.3, 1.0], [3.91, 0.2, 0.65], [5.43, 0.12, 0.42], [7.2, 0.08, 0.28]];
 const BLADE: Partial3[] = [[1, 1, 1.3], [1.48, 0.5, 0.9], [2.31, 0.3, 0.6]];
-const LINK: Partial3[] = [[1, 1, 0.12], [1.73, 0.5, 0.08], [2.61, 0.3, 0.05]];
 const GRATE: Partial3[] = [[1, 1, 0.14], [2.17, 0.6, 0.09], [3.51, 0.35, 0.05]];
 const FURIN_NOTES = [1318.51, 1567.98, 1760, 2093, 2349.32];
 /** Miyako-bushi on E over two octaves, for the welcome theme's koto. */
@@ -61,7 +60,7 @@ const ZONE_NOTES: Record<ZoneId, readonly number[]> = {
   shrine: [349.23, 523.25],
   archive: [493.88, 659.26],
   forge: [220, 329.63],
-  sealed: [164.81, 246.94],
+  cave: [164.81, 246.94, 349.23],
 };
 
 interface Bed {
@@ -70,6 +69,8 @@ interface Bed {
   level: number;
   /** Fraction still heard from inside the dojo. */
   indoor: number;
+  /** Share still heard down in the cave. */
+  underground: number;
   gain: GainNode;
   pan: StereoPannerNode;
 }
@@ -438,13 +439,13 @@ export class Sfx {
   //  Ambient beds
   // -------------------------------------------------------------------------
 
-  private bed(rect: Rect, radius: number, level: number, indoor: number): Bed {
+  private bed(rect: Rect, radius: number, level: number, indoor: number, underground = 0): Bed {
     const c = this.ctx!;
     const gain = c.createGain();
     gain.gain.value = 0;
     const pan = c.createStereoPanner();
     chain(gain, pan, this.ambience);
-    const b = { rect, radius, level, indoor, gain, pan };
+    const b = { rect, radius, level, indoor, underground, gain, pan };
     this.beds.push(b);
     return b;
   }
@@ -538,25 +539,34 @@ export class Sfx {
     osc("sine", 120).connect(vend.gain);
     chain(osc("triangle", 240.6), gain(0.2), vend.gain);
 
-    // Sealed districts: a low, uneasy drone.
-    const sealed = this.bed(ZONE_BY_ID.sealed.rect, 6, 0.03, 0);
+    // The cave: a low drone, with a thin shimmer from the chests over it.
+    const cave = this.bed({ x0: 31.5, z0: 14, x1: 44, z1: 32 }, 8, 0.045, 0, 1);
     const drone = filter("lowpass", 300);
     osc("sine", 55).connect(drone);
     osc("sine", 55.35).connect(drone);
     osc("triangle", 82.4).connect(drone);
-    drone.connect(sealed.gain);
+    drone.connect(cave.gain);
+    for (const [f, rate] of [[1318.5, 0.13], [1976, 0.19], [2637, 0.23]]) {
+      const g = gain(0.03);
+      lfo(g.gain, rate, 0.03);
+      chain(osc("sine", f), g, cave.gain);
+    }
   }
 
   private mixBeds(): void {
     const c = this.ctx!;
     const { x, z } = this.listener;
     const indoor = inRect(ZONE_BY_ID.dojo.rect, x, z);
+    // The street fades out on the way down the cave steps, and the cave fades in.
+    const depth = groundY(x, z) / CAVE.floorY;
     for (const b of this.beds) {
       const dx = clamp(x, b.rect.x0, b.rect.x1) - x;
       const dz = clamp(z, b.rect.z0, b.rect.z1) - z;
       const d = Math.hypot(dx, dz);
       let g = d >= b.radius ? 0 : b.level * (1 - d / b.radius) ** 2;
       if (indoor) g *= b.indoor;
+      g *= 1 + (b.underground - 1) * depth;
+      if (b.underground) g *= depth;
       b.gain.gain.setTargetAtTime(g, c.currentTime, 0.2);
       b.pan.pan.setTargetAtTime(this.panFor(dx, dz, d), c.currentTime, 0.1);
     }
@@ -603,7 +613,7 @@ export class Sfx {
         // Somewhere on the rooftops around you; faint from inside the dojo.
         const a = rand(0, Math.PI * 2);
         const r = rand(10, 22);
-        const indoor = inRect(ZONE_BY_ID.dojo.rect, x, z) ? 0.3 : 1;
+        const indoor = inRect(ZONE_BY_ID.dojo.rect, x, z) || groundY(x, z) < -1 ? 0.3 : 1;
         this.birds({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }, daylight * indoor);
       }
     }
@@ -876,7 +886,7 @@ export class Sfx {
   }
 
   /** The sound of a dialog opening, by what it shows. */
-  open(action: InteractKind, unsealed = false): void {
+  open(action: InteractKind): void {
     switch (action.kind) {
       case "operator":
         return this.holo();
@@ -888,8 +898,8 @@ export class Sfx {
         return action.index === undefined ? this.terminal() : this.rustle();
       case "forge":
         return this.clang();
-      case "gate":
-        return unsealed ? this.unseal() : this.chains();
+      case "chests":
+        return this.chest(action.index !== undefined);
       case "informant":
         return this.informant();
       case "path":
@@ -950,20 +960,14 @@ export class Sfx {
     this.bell({ freq: 720 * rand(0.98, 1.02), gain: 0.11, partials: ANVIL, send: 0.4 });
   }
 
-  private chains(): void {
-    if (!this.ready("chains")) return;
-    this.tone({ freq: 130, to: 80, gain: 0.14, decay: 0.2, send: 0.2 });
-    for (let i = 0; i < 12; i++) {
-      const at = rand(0, 0.55) ** 1.4;
-      this.bell({ at, freq: rand(1700, 3300), gain: rand(0.02, 0.045), partials: LINK, send: 0.25 });
-      this.hiss({ at, filter: "highpass", freq: 4500, gain: 0.03, decay: 0.008 });
+  /** A chest: the latch, a creaking lid, then the light getting out. Without `lid`, only the light. */
+  private chest(lid: boolean): void {
+    if (!this.ready("chest")) return;
+    if (lid) {
+      this.tone({ freq: 190, to: 110, type: "triangle", gain: 0.13, decay: 0.07, send: 0.2 });
+      for (let i = 0; i < 7; i++) this.tone({ at: 0.08 + i * 0.045, freq: 240 + i * 22, to: 220 + i * 26, type: "sawtooth", gain: 0.012, decay: 0.035, send: 0.25 });
     }
-  }
-
-  private unseal(): void {
-    if (!this.ready("unseal")) return;
-    this.tone({ freq: 110, gain: 0.06, attack: 0.25, decay: 1.2, send: 0.4 });
-    this.chime([440, 659.26, 880], 0.045);
+    [659.26, 880, 1174.66, 1318.51, 1760].forEach((f, i) => this.tone({ at: (lid ? 0.32 : 0) + i * 0.07, freq: f, type: "sine", gain: 0.035, attack: 0.01, decay: 0.7, send: 0.6 }));
   }
 
   private informant(): void {
@@ -1030,18 +1034,18 @@ export class Sfx {
       return;
     }
     // The portrait materialises over its emitter: a rising holographic shimmer.
-    for (const f of [300, 303.5]) this.tone({ at: 0.45, freq: f, to: 1200, glide: 0.6, type: "triangle", gain: 0.018, attack: 0.15, decay: 0.6, send: 0.4 });
-    // The title rises in on a breath of air.
-    this.hiss({ at: 0.25, filter: "bandpass", freq: 700, to: 4800, sweep: 0.7, q: 0.9, gain: 0.035, attack: 0.3, decay: 0.6, send: 0.4 });
+    for (const f of [300, 303.5]) this.tone({ at: 0.7, freq: f, to: 1200, glide: 0.6, type: "triangle", gain: 0.018, attack: 0.15, decay: 0.6, send: 0.4 });
+    // The two words slide out of the cut on a breath of air.
+    this.hiss({ at: 0.4, filter: "bandpass", freq: 700, to: 4800, sweep: 0.7, q: 0.9, gain: 0.035, attack: 0.3, decay: 0.6, send: 0.4 });
     // The red slashes catch, then buzz back each time they flicker.
     for (const at of [1.05, 1.23, 1.6, 1.96]) this.neon(at, 0.07, 0.045);
-    // The red line draws like a blade leaving its saya, and rings.
-    this.hiss({ at: 0.8, filter: "bandpass", freq: 1800, to: 6800, sweep: 0.8, q: 2.2, gain: 0.04, attack: 0.25, decay: 0.7, send: 0.3 });
-    this.bell({ at: 1.65, freq: 2793, gain: 0.025, partials: BLADE, send: 0.5 });
+    // The cut comes down the screen like a blade leaving its saya, and rings.
+    this.hiss({ at: 0.08, filter: "bandpass", freq: 1800, to: 6800, sweep: 0.4, q: 2.2, gain: 0.05, attack: 0.12, decay: 0.45, send: 0.3 });
+    this.bell({ at: 0.55, freq: 2793, gain: 0.025, partials: BLADE, send: 0.5 });
     // The numbers count up.
     for (let i = 0; i < 22; i++) this.tone({ at: 0.95 + i * 0.062, freq: 1100 + i * 45 + rand(-40, 40), type: "square", gain: 0.008, decay: 0.025 });
     // The way in appears.
-    this.chime([659.26, 987.77], 0.045, 1.6);
+    this.chime([659.26, 987.77], 0.045, 1.3);
   }
 
   /** Neon catching: a buzzy burst of mains hum with a spark on top. */

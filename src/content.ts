@@ -10,7 +10,8 @@
  *   content/archive/images/       pictures used inside write-ups
  *   content/forge/*.ts            one bench item per file (tools)
  *   content/forge/images/         pictures for the tools
- *   content/sealed/*.ts           one goal per file; first three are the gates
+ *   content/cave/*.md             one floating chest per file (links and write-ups)
+ *   content/cave/images/          pictures used inside chests
  *
  * Folder entries are picked up automatically (Vite globs), listed in
  * filename order (numbers compare naturally, so 10 follows 9). Files whose
@@ -25,7 +26,7 @@
 import gsa from "../content/arena/stats";
 import lastActive from "../content/dojo/last-active";
 import operator from "../content/dojo/operator";
-import type { Goal, Operator, Progress, Tool, Win, Writeup } from "./types";
+import type { Chest, Operator, Progress, Tool, Win, Writeup } from "./types";
 
 type Modules = Record<string, { default?: unknown }>;
 
@@ -34,11 +35,12 @@ const archive = import.meta.glob<{ default?: unknown }>("../content/archive/*.md
 /** Write-ups used to be .ts files; any left behind are reported instead of silently ignored. */
 const archiveLeftovers = Object.keys(import.meta.glob("../content/archive/*.ts"));
 const forge = import.meta.glob<{ default?: unknown }>("../content/forge/*.ts", { eager: true });
-const sealed = import.meta.glob<{ default?: unknown }>("../content/sealed/*.ts", { eager: true });
+const cave = import.meta.glob<{ default?: unknown }>("../content/cave/*.md", { eager: true });
 
 // Picture types accepted in the images/ folders: png, jpg, jpeg, gif, webp, avif, svg.
 const forgeImages = import.meta.glob<string>("../content/forge/images/*.{png,jpg,jpeg,gif,webp,avif,svg}", { eager: true, query: "?url", import: "default" });
 const archiveImages = import.meta.glob<string>("../content/archive/images/*.{png,jpg,jpeg,gif,webp,avif,svg}", { eager: true, query: "?url", import: "default" });
+const caveImages = import.meta.glob<string>("../content/cave/images/*.{png,jpg,jpeg,gif,webp,avif,svg}", { eager: true, query: "?url", import: "default" });
 const dojoImages = import.meta.glob<string>("../content/dojo/images/*.{png,jpg,jpeg,gif,webp,avif,svg}", { eager: true, query: "?url", import: "default" });
 
 export class ContentError extends Error {
@@ -93,7 +95,7 @@ function folder<T>(mods: Modules, shape: Shape, post?: (value: T, file: string) 
 
 /** Look a picture up by file name in one of the images/ folders (case-insensitive). */
 function findImage(images: Record<string, string>, name: string): string | null {
-  const want = name.replace(/^(\.\/)?(content\/(forge|archive|dojo)\/)?images\//, "").toLowerCase();
+  const want = name.replace(/^(\.\/)?(content\/(forge|archive|cave|dojo)\/)?images\//, "").toLowerCase();
   for (const [path, url] of Object.entries(images)) if (baseName(path).toLowerCase() === want) return url;
   return null;
 }
@@ -127,13 +129,13 @@ function operatorImage(o: Operator): Operator {
 
 /**
  * Where a picture inside a write-up loads from: web addresses as they are,
- * file names from content/archive/images/. Null if it cannot be shown.
+ * file names from content/archive/images/ or content/cave/images/. Null if it cannot be shown.
  */
 export function writeupImage(src: string): string | null {
   const v = src.trim();
   if (isWebAddress(v)) return v;
   if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return null;
-  return findImage(archiveImages, v);
+  return findImage(archiveImages, v) ?? findImage(caveImages, v);
 }
 
 /** Build the world's data. Throws a ContentError naming the file if an entry is malformed. */
@@ -147,6 +149,6 @@ export function loadContent(): Progress {
     wins: folder<Win>(shrine, { title: "string", detail: "string", date: "string", rank: "rank?" }),
     writeups: folder<Writeup>(archive, { title: "string", date: "string", tags: "string[]", body: "string" }),
     tools: folder<Tool>(forge, { name: "string", detail: "string", url: "string", image: "string?" }, toolImage),
-    goals: folder<Goal>(sealed, { title: "string", note: "string", done: "boolean", doneDate: "string" }),
+    chests: folder<Chest>(cave, { title: "string", by: "string", url: "string", date: "string", tags: "string[]", body: "string" }),
   };
 }

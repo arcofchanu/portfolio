@@ -4,6 +4,8 @@
  */
 
 import "./style.css";
+import "./ui/welcome.css";
+import "./ui/portfolio.css";
 import "@fontsource/space-grotesk/latin-500.css";
 import "@fontsource/space-grotesk/latin-600.css";
 import "@fontsource/inter/latin-400.css";
@@ -22,7 +24,7 @@ import { createWelcome, type Welcome } from "./ui/welcome";
 import { createAura } from "./ui/aura";
 import { blockShift } from "./ui/blockShift";
 import { pixelShift, preparePixelShift, type ShiftDirection } from "./ui/pixelShift";
-import { LANDMARKS, ZONE_BY_ID, ZONE_ENTRY, zoneAt } from "./world/map";
+import { LANDMARKS, ZONE_BY_ID, ZONE_ENTRY, zoneAt, type ZoneId } from "./world/map";
 import { PixelRenderer } from "./world/render";
 import { World } from "./world/scene";
 import type { InteractKind } from "./world/build";
@@ -78,7 +80,12 @@ function wantsWelcome(): boolean {
   const q = new URLSearchParams(location.search);
   const w = q.get("welcome");
   if (w === "0" || w === "1") return w === "1";
-  return !TEST_MODE && !q.has("open");
+  return !TEST_MODE && !q.has("open") && !q.has("view");
+}
+
+/** ?view=portfolio opens straight on the portfolio page (a link to share), ?view=world skips the choice. */
+function wantsPortfolio(): boolean {
+  return new URLSearchParams(location.search).get("view") === "portfolio";
 }
 
 /**
@@ -137,7 +144,6 @@ async function boot(): Promise<void> {
     },
   });
 
-  const unsealed = (a: InteractKind): boolean => a.kind === "gate" && !!data.goals[a.index]?.done;
 
   const panels = createPanels(data, {
     reducedMotion,
@@ -154,7 +160,7 @@ async function boot(): Promise<void> {
       else world.unfocus();
       const shown = panels.open(action);
       world.setOpenItem(shown);
-      sfx.open(shown, unsealed(shown));
+      sfx.open(shown);
       frameBesideDialog();
     },
     here: () => ({ x: world.position.x, z: world.position.z, yaw: world.yaw }),
@@ -229,7 +235,7 @@ async function boot(): Promise<void> {
         // Draw the blade / unroll the scroll the dialog shows (the first one when opened from an altar).
         const shown = panels.open(target.action);
         world.setOpenItem(shown);
-        sfx.open(shown, unsealed(shown));
+        sfx.open(shown);
         frameBesideDialog();
       },
       onMove: () => panels.close(),
@@ -240,11 +246,11 @@ async function boot(): Promise<void> {
         aura.land(zone?.name ?? "District");
         sfx.land();
         // The HUD comes back as you stand (not on the impact frame), then the zone is named.
-        window.setTimeout(() => document.body.classList.remove("descending"), 450);
+        window.setTimeout(() => document.body.classList.remove("descending"), 250);
         window.setTimeout(() => {
           if (zone) hud.showToast(zone.kanji, zone.name);
           showControlsHint();
-        }, 750);
+        }, 450);
       },
     },
     { reducedMotion, touch, dimmed },
@@ -270,10 +276,9 @@ async function boot(): Promise<void> {
   const toggleSound = (): void => {
     const on = sfx.toggle();
     hud.setSound(on);
-    welcome?.setSound(on);
     if (!on) return;
     sfx.tick();
-    if (welcome?.isOpen() && welcome.isAwake()) sfx.startTheme();
+    if (welcome?.isOpen()) sfx.startTheme();
   };
   hud.setSound(sfx.on);
   hud.onSound(toggleSound);
@@ -294,7 +299,10 @@ async function boot(): Promise<void> {
   };
   hud.onSky(cycleSky);
 
-  const portfolio = createPortfolio(data);
+  const portfolio = createPortfolio(data, {
+    reducedMotion,
+    onWorld: (zone) => toggleMode(zone),
+  });
   const btnMode = document.getElementById("btn-mode") as HTMLButtonElement;
   const ICON_GRID = `<svg class="btn-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect class="mode-grid" x="3" y="3" width="6" height="6" rx="1"/><rect class="mode-grid" x="11" y="3" width="6" height="6" rx="1"/><rect class="mode-grid" x="3" y="11" width="6" height="6" rx="1"/><rect class="mode-grid" x="11" y="11" width="6" height="6" rx="1"/></svg>`;
   const ICON_CUBE = `<svg class="btn-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 L18 6.5 V13.5 L10 18 L2 13.5 V6.5 Z"/><path d="M10 18 V11"/><path d="M18 6.5 L10 11 L2 6.5"/></svg>`;
@@ -311,9 +319,29 @@ async function boot(): Promise<void> {
     return copy;
   };
   /** Back to the world: the page goes, the world carries on and is heard again. */
-  const showWorld = (): void => {
+  const showWorld = (zone: ZoneId | null): void => {
     portfolio.hide();
+    world.setPaused(false);
     sfx.unmuteWorld();
+    if (zone) {
+      // Picked on the page's map: walk there from wherever you stand.
+      world.walkTo(ZONE_ENTRY[zone], null);
+    } else {
+      const here = zoneHere();
+      if (here) hud.showToast(here.kanji, here.name);
+    }
+    if (!worldSeen) showControlsHint();
+    worldSeen = true;
+  };
+  /** False until the world has been entered once (the first visit gets the controls hint). */
+  let worldSeen = false;
+  /** Cover the world with the page (no transition: the caller brings its own). */
+  const showPortfolio = (): void => {
+    portfolio.show();
+    world.setPaused(true);
+    btnMode.innerHTML = ICON_CUBE;
+    btnMode.setAttribute("aria-label", "World view");
+    sfx.muteWorld();
   };
   /** The switch picture: the world's things break into blocks that become the page (a simple block scatter without WebGL). */
   const runShift = (direction: ShiftDirection, snapshot: HTMLCanvasElement, onDone: () => void): void => {
@@ -327,7 +355,7 @@ async function boot(): Promise<void> {
   };
   // World ⇄ portfolio: the things in the world break apart into blocks of
   // pixels that become the page; on the way back the page builds the world.
-  const toggleMode = (): void => {
+  const toggleMode = (zone: ZoneId | null = null): void => {
     if (welcome?.isOpen() || shifting || world.descent.cameraActive) return;
     const motion = !reducedMotion;
     sfx.shift(motion);
@@ -335,31 +363,44 @@ async function boot(): Promise<void> {
       btnMode.innerHTML = ICON_GRID;
       btnMode.setAttribute("aria-label", "Portfolio view");
       if (!motion) {
-        showWorld();
+        showWorld(zone);
         return;
       }
       shifting = true;
       runShift("in", snapshotWorld(), () => {
-        showWorld();
+        showWorld(zone);
         shifting = false;
       });
     } else {
       panels.close();
       world.unlock();
       const snapshot = motion ? snapshotWorld() : null;
-      portfolio.show();
-      btnMode.innerHTML = ICON_CUBE;
-      btnMode.setAttribute("aria-label", "World view");
-      sfx.muteWorld();
+      worldSeen = true;
+      showPortfolio();
       if (!snapshot) return;
       shifting = true;
       runShift("out", snapshot, () => (shifting = false));
     }
   };
-  btnMode.addEventListener("click", toggleMode);
+  btnMode.addEventListener("click", () => {
+    btnMode.blur();
+    toggleMode();
+  });
+  // Get the switch's WebGL overlay ready before the first switch, so it does not stall: in idle time
+  // a little after entering the world (clear of the welcome card and the drop), or as soon as the
+  // pointer or focus reaches the view button.
+  const prepareShift = (): void => void preparePixelShift();
+  const prepareShiftSoon = (): void => {
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    window.setTimeout(() => (idle ? idle(prepareShift, { timeout: 3000 }) : prepareShift()), 5000);
+  };
+  btnMode.addEventListener("pointerenter", prepareShift, { once: true });
+  btnMode.addEventListener("focus", prepareShift, { once: true });
 
   window.addEventListener("keydown", (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Typing in the page's console, or reading a write-up over it.
+    if (e.target instanceof HTMLInputElement || portfolio.isReading()) return;
     if (e.code === "KeyM") toggleSound();
     else if (e.code === "KeyN") cycleSky();
     else if (e.code === "KeyV") toggleMode();
@@ -380,26 +421,35 @@ async function boot(): Promise<void> {
 
   let welcome: Welcome | null = null;
   if (wantsWelcome()) {
-    // Sound on the welcome screen: start audio now if the browser allows it.
-    // If it holds sound back until a gesture, the screen opens dormant and
-    // that first press starts the sound and lights the card. ?gate=0|1 forces it.
-    const gateParam = new URLSearchParams(location.search).get("gate");
-    const playing = await sfx.tryStart();
-    const gate = gateParam === "1" || (gateParam !== "0" && sfx.on && !playing);
+    // Sound on the welcome screen: with the intro if the browser allows it,
+    // otherwise the title music joins in at the first click, tap or key.
+    if (await sfx.tryStart()) {
+      sfx.welcome(reducedMotion);
+      sfx.startTheme();
+    } else {
+      const join = (): void => {
+        window.removeEventListener("pointerdown", join);
+        window.removeEventListener("keydown", join, true);
+        window.setTimeout(() => welcome?.isOpen() && sfx.startTheme(), 0);
+      };
+      window.addEventListener("pointerdown", join);
+      window.addEventListener("keydown", join, true);
+    }
     welcome = createWelcome(data, {
       touch,
       reducedMotion,
-      gate,
-      soundOn: sfx.on,
-      onWake: () => {
-        sfx.welcome(reducedMotion);
-        sfx.startTheme();
-      },
       onHover: () => sfx.hover(),
-      onEnter: () => {
+      onEnter: (side) => {
         sfx.stopTheme();
         sfx.enter();
         sfx.startAmbient();
+        prepareShiftSoon();
+        if (side === "portfolio") {
+          world.update(0, 0); // camera back at the player's eyes, for the first switch to the world
+          showPortfolio();
+          return;
+        }
+        worldSeen = true;
         // The landing names the zone and shows the controls.
         if ((dropParam() ?? !TEST_MODE) && startDrop()) return;
         showControlsHint();
@@ -410,7 +460,11 @@ async function boot(): Promise<void> {
         }, 500);
       },
     });
-  } else if (!(dropParam() === true && startDrop())) showControlsHint();
+  } else {
+    prepareShiftSoon();
+    if (wantsPortfolio()) showPortfolio();
+    else if (!(dropParam() === true && startDrop())) showControlsHint();
+  }
 
   /** Behind the welcome screen: a slow look across the crossroads from the dojo steps, swaying between moon and sun. */
   const establishingShot = (t: number): void => {
@@ -420,14 +474,12 @@ async function boot(): Promise<void> {
     cam.rotation.set(0.1, sway, 0);
   };
 
-  // Debug aid: ?open=index|operator|scoreboard|blades|scrolls|forge|informant|cut|directions|gate0..2|path0..4
+  // Debug aid: ?open=index|operator|scoreboard|blades|scrolls|forge|informant|cut|directions|chests|path0..4
   const openParam = new URLSearchParams(location.search).get("open");
   if (openParam) {
-    const gate = /^gate(\d)$/.exec(openParam);
     if (openParam === "index") panels.openIndex();
-    else if (gate) panels.open({ kind: "gate", index: Number(gate[1]) });
     else if (/^path\d$/.test(openParam)) panels.open({ kind: "path", index: Number(openParam.slice(4)) });
-    else if (["operator", "scoreboard", "blades", "scrolls", "forge", "informant", "cut", "directions"].includes(openParam)) panels.open({ kind: openParam } as InteractKind);
+    else if (["operator", "scoreboard", "blades", "scrolls", "forge", "chests", "informant", "cut", "directions"].includes(openParam)) panels.open({ kind: openParam } as InteractKind);
   }
 
   const onResize = (): void => {
@@ -437,8 +489,6 @@ async function boot(): Promise<void> {
   window.addEventListener("resize", onResize);
   window.visualViewport?.addEventListener("resize", onResize);
   onResize();
-  // Get the switch's WebGL overlay ready while nothing is happening, so the first switch does not stall.
-  window.setTimeout(preparePixelShift, 2500);
   // Behind the boot screen: draw the view from the sky once so the drop starts without a stall.
   world.prewarmDrop((cam) => {
     pixel.renderer.compile(world.scene, cam);
@@ -478,7 +528,8 @@ async function boot(): Promise<void> {
     }
     // The first frame can be stamped before boot finished (a long task held it up), so
     // dtMs can be negative; a negative step would wind every decaying timer back up.
-    const dt = Math.min(0.05, Math.max(0, dtMs / 1000));
+    // The drop may take bigger steps than walking, so a slow frame rate does not turn it into slow motion.
+    const dt = Math.min(world.descent.falling ? 0.12 : 0.05, Math.max(0, dtMs / 1000));
     const t = (now - start) / 1000;
     world.update(dt, t);
     const welcoming = welcome?.isOpen() ?? false;

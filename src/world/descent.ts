@@ -3,8 +3,8 @@
  * onto the spot where they stand.
  *
  * The camera leaps from high above the district and hangs for a moment,
- * looking straight down and turning slowly over a red sigil that marks the
- * drop zone; then it falls under gravity in a tightening spiral, the lens
+ * looking straight down while the view whips round over a red sigil that
+ * marks the drop zone; then it dives straight down, the lens
  * widening with speed, and pulls its gaze up to the horizon just before the
  * ground. It lands in a crouch: the view kicks, the lens snaps back, the sigil
  * flares, shockwave rings and a ring of dust roll off the ground, debris flies
@@ -37,24 +37,28 @@ const EYE = 1.62;
 /** Highest point of the leap, metres above the ground. */
 const APEX_Y = 40;
 /** Seconds from the start to the top of the leap (the hang). */
-const APEX_T = 0.6;
+const APEX_T = 0.25;
 /** Seconds from the start to touching down. */
-const LAND_T = 2.6;
+const LAND_T = 1.35;
 /** Camera height at touchdown: already bending the knees. */
 const TOUCH_Y = EYE - 0.3;
 const GRAVITY = (2 * (APEX_Y - TOUCH_Y)) / ((LAND_T - APEX_T) * (LAND_T - APEX_T));
 /** Speed at touchdown (m/s); `speed` is measured against it. */
 const TOP_SPEED = GRAVITY * (LAND_T - APEX_T);
 /** Seconds from touchdown to standing at eye height. */
-const RISE = 0.95;
+const RISE = 0.6;
 /** Deepest crouch below eye height, reached just after touchdown. */
 const CROUCH = 0.78;
+/** Seconds the crouch is held before standing. */
+const HOLD = 0.12;
 /** The player can walk again this long after touchdown. */
-const FREE_AFTER = 0.35;
+const FREE_AFTER = 0.2;
 /** Effects on the ground outlive the camera move by this much. */
-const FX_TAIL = 2.4;
-/** Turn left on the view at the start; it unwinds to the player's heading by touchdown. */
+const FX_TAIL = 1.8;
+/** Turn left on the view at the start; one quick whip brings it to the player's heading. */
 const SPIN = Math.PI * 0.55;
+/** Seconds the whip takes: over early in the fall, so the dive itself is dead straight. */
+const SPIN_T = 0.55;
 /** The leap starts this far behind the landing point and spirals in. */
 const SPIRAL_R = 7;
 const LOOK_DOWN = -1.48;
@@ -414,7 +418,7 @@ export class Descent {
   private crouch(d: number): number {
     if (d < 0.09) return EYE - TOUCH_Y + (CROUCH - (EYE - TOUCH_Y)) * easeOut(d / 0.09);
     // Hold the crouch a beat, then stand.
-    return CROUCH * (1 - easeInOut((d - 0.2) / (RISE - 0.2)));
+    return CROUCH * (1 - easeInOut((d - HOLD) / (RISE - HOLD)));
   }
 
   /**
@@ -425,8 +429,8 @@ export class Descent {
     const t = this.t;
     if (t < LAND_T) {
       const fall = clamp01((t - APEX_T) / (LAND_T - APEX_T));
-      // The turn and the spiral ease in and out: no sudden starts or stops.
-      const unwind = 1 - smooth(0, 1, t / LAND_T);
+      // The turn and the spiral snap round together, then hold still for the dive.
+      const unwind = 1 - smooth(0, 1, t / SPIN_T);
       const yaw = this.heading + SPIN * unwind;
       // Spiral in from behind the view.
       const r = SPIRAL_R * unwind;
@@ -441,7 +445,7 @@ export class Descent {
       return out;
     }
     const d = t - LAND_T;
-    const stand = easeInOut((d - 0.2) / (RISE - 0.2));
+    const stand = easeInOut((d - HOLD) / (RISE - HOLD));
     // Impact: a hard jolt that dies away fast.
     const shake = 0.13 * Math.exp(-d * 7);
     out.x = Math.sin(d * 90) * shake;
