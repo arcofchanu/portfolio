@@ -3,7 +3,7 @@
  * can poke at. Each section is a zone of the district and has a
  * way into it (the cave of chests stays in the world):
  *
- *   hero      name whose letters scramble under the pointer, portrait that follows it
+ *   hero      name whose letters scramble under the pointer, portrait on a hanging scroll that turns to it
  *   console   type `help`; answers from the same data, and takes you places
  *   arena     where the best and current rank sit, and one block per break
  *   shrine    blades that draw to show the rank engraved on the steel
@@ -11,6 +11,9 @@
  *   forge     tools with their pictures
  *   dojo      the path so far
  *   map       click a zone to walk there in the world
+ *
+ * A red thread (the cut of the welcome screen) runs down the sections and is
+ * drawn as you read; the dock at the bottom jumps between them.
  */
 
 import { writeupImage } from "../content";
@@ -65,14 +68,13 @@ function link(url: string, label: string, cls: string): HTMLAnchorElement {
 
 type PageZone = "arena" | "shrine" | "archive" | "forge" | "dojo";
 
-/** What each section holds, as a line icon (24 × 24) and one word for the rail. */
-const ICONS: Record<PageZone | "map", string> = {
+/** What each section holds, as a line icon (24 × 24) and one word for the dock. */
+const ICONS: Record<PageZone, string> = {
   arena: "M4 20V13H8V20M10 20V4H14V20M16 20V9H20V20M2 20H22",
   shrine: "M7 4H17V10A5 5 0 0 1 7 10ZM7 6H3V7A4 4 0 0 0 7 11M17 6H21V7A4 4 0 0 1 17 11M12 15V20M8 20H16",
   archive: "M6 3H14L19 8V21H6ZM14 3V8H19M9 12H16M9 16H16",
   forge: "M14.5 6.5A4.5 4.5 0 0 1 20.2 4.6L17.4 7.4L18 10L20.6 10.4L21 8A4.5 4.5 0 0 1 14.6 12.4L7 20A2.1 2.1 0 0 1 4 17L11.6 9.4A4.5 4.5 0 0 1 14.5 6.5",
   dojo: "M6 21A2 2 0 1 0 6 17A2 2 0 1 0 6 21M18 7A2 2 0 1 0 18 3A2 2 0 1 0 18 7M8 19H15A3.5 3.5 0 0 0 15 12H9A3.5 3.5 0 0 1 9 5H16",
-  map: "M12 21C7.5 16 5 12.8 5 9.5A7 7 0 0 1 19 9.5C19 12.8 16.5 16 12 21ZM12 12A2.5 2.5 0 1 0 12 7A2.5 2.5 0 1 0 12 12",
 };
 const RAIL_NAME: Record<PageZone, string> = { arena: "Stats", shrine: "Wins", archive: "Write-ups", forge: "Tools", dojo: "Path" };
 
@@ -168,31 +170,38 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
   const bg = h("div", "pf-bg");
   root.append(bg);
   const pfBg = createPfBackground(bg);
-  const progressFill = h("div", "pf-progress-fill");
-  root.append(h("div", "pf-progress", progressFill));
 
   const scroll = h("div", "pf-scroll");
   const container = h("div", "pf-container");
   scroll.append(container);
+  const threadFill = h("div", "pf-thread-fill");
+  const thread = h("div", "pf-thread", threadFill);
+  thread.setAttribute("aria-hidden", "true");
+  const threaded = h("div", "pf-threaded", thread);
 
   const sections = new Map<PageZone, HTMLElement>();
   const goTo = (zone: PageZone): void => {
     sections.get(zone)?.scrollIntoView({ behavior: opts.reducedMotion ? "auto" : "smooth", block: "start" });
   };
 
-  /** A section with its icon, a title and the way to the same place in the world. */
+  /** A section's label: the zone's kanji, a title and the way to the same place in the world. */
+  const sectionHead = (zone: ZoneId, title: string, visit: boolean): HTMLElement => {
+    const kanji = h("span", "pf-kanji", ZONE_BY_ID[zone].kanji);
+    kanji.setAttribute("aria-hidden", "true");
+    const head = h("header", "pf-section-head", kanji, h("h2", "pf-section-title", title));
+    if (visit) {
+      const b = button("pf-visit", "Walk there", () => opts.onWorld(zone));
+      b.setAttribute("aria-label", `Walk there: ${ZONE_BY_ID[zone].name}`);
+      head.append(b);
+    }
+    return head;
+  };
+
   const section = (zone: PageZone, title: string, ...body: Child[]): HTMLElement => {
-    const head = h(
-      "header",
-      "pf-section-head",
-      icon(zone, "pf-icon"),
-      h("h2", "pf-section-title", title),
-      button("pf-visit", `Visit the ${ZONE_BY_ID[zone].name}`, () => opts.onWorld(zone)),
-    );
-    const s = h("section", "pf-section pf-reveal", head, ...body);
+    const s = h("section", "pf-section pf-reveal", sectionHead(zone, title, true), h("div", "pf-section-body", ...body));
     s.tabIndex = -1;
     sections.set(zone, s);
-    container.append(s);
+    threaded.append(s);
     return s;
   };
 
@@ -246,7 +255,17 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
   const ghost = h("img", "pf-holo-img pf-holo-ghost");
   setPortrait(portrait, o.image);
   setPortrait(ghost, o.image);
-  holo.append(h("div", "pf-holo-frame", portrait, ghost, h("div", "pf-holo-sweep")));
+  // A hanging scroll: cord, rods, and the picture mounted on cloth with a seal under it.
+  holo.append(
+    h("div", "pf-kake-cord"),
+    h("div", "pf-kake-rod"),
+    h(
+      "div",
+      "pf-kake",
+      h("div", "pf-kake-cloth", h("div", "pf-holo-frame", portrait, ghost, h("div", "pf-holo-sweep")), h("span", "pf-kake-seal", "浪人")),
+      h("div", "pf-kake-foot", h("div", "pf-kake-rod")),
+    ),
+  );
 
   const meta = [o.since ? `Red teaming since ${o.since}` : "", days === null ? "" : days === 0 ? "Last op today" : `Last op ${plural(days, "day")} ago`].filter(Boolean);
   const links = h("div", "pf-hero-links", button("pf-btn primary", "Walk the world", () => opts.onWorld(null)));
@@ -276,7 +295,7 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
   container.append(hero);
 
   const term = createConsole(data, { goTo, openWriteup, onWorld: opts.onWorld });
-  container.append(term.el);
+  container.append(term.el, threaded);
 
   /* ----- arena ------------------------------------------------------------- */
 
@@ -299,7 +318,9 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
       ladder.append(gap);
     }
     for (const [label, value, cls] of known) {
-      const m = h("div", `pf-mark ${cls}`, numberEl("pf-mark-num", value, "#"), h("span", "pf-mark-label", label));
+      // Near #1 there is no room to the right of the mark.
+      const flip = (value - 1) / (low - 1) < 0.2 ? " flip" : "";
+      const m = h("div", `pf-mark ${cls}${flip}`, numberEl("pf-mark-num", value, "#"), h("span", "pf-mark-label", label));
       m.style.setProperty("--at", at(value));
       ladder.append(m);
     }
@@ -312,7 +333,6 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
     .filter(Boolean)
     .join(" ");
 
-  const counted = g.categories.reduce((n, c) => n + (c.breaks ?? 0), 0);
   const unit = Math.max(1, Math.ceil(Math.max(0, ...g.categories.map((c) => c.breaks ?? 0)) / 30));
   const tally = h("div", "pf-tally");
   for (const c of g.categories) {
@@ -325,8 +345,7 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
       blocks.append(b);
     }
     if (!n) blocks.append(h("span", "pf-wall", c.breaks === 0 ? "Not broken yet" : "Not counted"));
-    const share = c.breaks && counted ? `${Math.round((100 * c.breaks) / counted)}% of these` : "";
-    tally.append(h("div", "pf-tally-row", h("span", "pf-tally-name", c.name), blocks, h("span", "pf-tally-num", fmtNum(c.breaks)), h("span", "pf-tally-share", share)));
+    tally.append(h("div", "pf-tally-row", h("span", "pf-tally-name", c.name), blocks, h("span", "pf-tally-num", fmtNum(c.breaks))));
   }
   section(
     "arena",
@@ -369,7 +388,7 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
       b.setAttribute("aria-expanded", String(i === 0));
       rack.append(li);
     });
-    section("shrine", "Wins", h("p", "pf-lede", "One blade for each. Draw one to read it."), rack);
+    section("shrine", "Wins", rack);
   }
 
   /* ----- archive ----------------------------------------------------------- */
@@ -453,21 +472,18 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
 
   const map = districtMap({ names: true, travel: (zone) => opts.onWorld(zone) });
   map.svg.querySelector(".you")?.remove();
-  const mapHead = h("header", "pf-section-head", icon("map", "pf-icon"), h("h2", "pf-section-title", "Now walk it"));
   const places = h("ul", "pf-places");
   for (const zone of ["dojo", "arena", "shrine", "archive", "forge", "cave"] as const) places.append(h("li", undefined, button("pf-text-btn", ZONE_BY_ID[zone].name, () => opts.onWorld(zone))));
-  container.append(
+  threaded.append(
     h(
       "section",
       "pf-section pf-map pf-reveal",
-      mapHead,
-      h("p", "pf-lede", "Everything on this page is a place. Pick one and the page breaks apart into it."),
-      map.svg,
-      places,
+      sectionHead("crossroads", "Now walk it", false),
+      h("div", "pf-section-body", h("p", "pf-lede", "Everything on this page is a place. Pick one and the page breaks apart into it."), map.svg, places),
     ),
   );
 
-  /* ----- section rail ------------------------------------------------------ */
+  /* ----- section dock ------------------------------------------------------ */
 
   const rail = h("nav", "pf-rail");
   rail.setAttribute("aria-label", "Sections");
@@ -486,10 +502,15 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
   /* ----- scrolling --------------------------------------------------------- */
 
   let current: HTMLElement | null = null;
+  let queued = false;
   const onScroll = (): void => {
-    const max = scroll.scrollHeight - scroll.clientHeight;
-    progressFill.style.transform = `scaleX(${max > 0 ? scroll.scrollTop / max : 0})`;
+    queued = false;
     const line = scroll.clientHeight * 0.4;
+    // The thread's end keeps level with where you read, and reaches the bottom with the page.
+    const t = threaded.getBoundingClientRect();
+    const left = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop;
+    const reach = line + Math.max(0, scroll.clientHeight * 0.6 - left);
+    threadFill.style.transform = `scaleY(${Math.min(1, Math.max(0, (reach - t.top) / (t.height || 1))).toFixed(4)})`;
     let now: HTMLElement | null = null;
     for (const el of ticks.keys()) if (el.getBoundingClientRect().top < line) now = el;
     if (now === current) return;
@@ -497,7 +518,15 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
     current = now;
     if (now) ticks.get(now)?.setAttribute("aria-current", "true");
   };
-  scroll.addEventListener("scroll", onScroll, { passive: true });
+  scroll.addEventListener(
+    "scroll",
+    () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(onScroll);
+    },
+    { passive: true },
+  );
 
   const reveal = new IntersectionObserver(
     (entries) => {

@@ -74,33 +74,6 @@ body.portfolio-mode .pf-bg::after {
   pointer-events: none;
 }
 
-/* ----- scroll progress bar ----------------------------------------------- */
-
-.pf-progress {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  z-index: 40;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 500ms ease 600ms;
-}
-
-body.portfolio-mode .pf-progress {
-  opacity: 1;
-}
-
-.pf-progress-fill {
-  height: 100%;
-  background: var(--red);
-  box-shadow: 0 0 8px var(--red);
-  transform: scaleX(0);
-  transform-origin: left;
-  will-change: transform;
-}
-
 /* ----- scroll container -------------------------------------------------- */
 
 .pf-scroll {
@@ -119,9 +92,9 @@ body.portfolio-mode .pf-progress {
 
 .pf-container {
   --gutter: 36px;
-  max-width: 1040px;
+  max-width: 980px;
   margin: 0 auto;
-  padding: 0 var(--gutter) 96px;
+  padding: 0 var(--gutter) calc(120px + var(--safe-b));
   font-size: 15px;
   line-height: 1.6;
 }
@@ -153,19 +126,20 @@ body.portfolio-mode .pf-progress {
 }
 
 .pf-meta {
-  font-size: 14px;
+  font-size: 13px;
   color: #a2a6ae;
 }
 
 .pf-lede {
-  max-width: 62ch;
-  font-size: 17px;
+  max-width: 58ch;
+  text-wrap: pretty;
+  font-size: 16px;
   color: #c9cace;
 }
 
 .pf-reveal {
   opacity: 0;
-  transform: translateY(18px);
+  transform: translateY(12px);
   transition: opacity 500ms ease, transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -178,12 +152,12 @@ body.portfolio-mode .pf-progress {
 
 .pf-btn {
   appearance: none;
-  padding: 13px 20px;
-  border: 1px solid #6a6d75;
+  padding: 12px 18px;
+  border: 1px solid #45464e;
   border-radius: var(--round);
-  background: #090910;
+  background: transparent;
   color: var(--bone);
-  font: 600 15px/1 var(--font-display);
+  font: 500 14px/1 var(--font-display);
   transition: background 150ms ease, border-color 150ms ease;
 }
 
@@ -206,20 +180,25 @@ body.portfolio-mode .pf-progress {
   appearance: none;
   padding: 4px 0;
   border: 0;
-  background: none;
+  background: linear-gradient(var(--red), var(--red)) 0 calc(100% - 2px) / 100% 1px no-repeat;
   color: var(--bone);
-  font: 500 14px/1.4 var(--font-body);
+  font: 400 14px/1.4 var(--font-body);
   text-align: left;
-  text-decoration: underline;
-  text-decoration-color: var(--red);
-  text-underline-offset: 5px;
-  text-decoration-thickness: 1px;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
+/* the underline is drawn again, left to right */
 .pf-link:hover,
 .pf-text-btn:hover,
 .pf-visit:hover {
-  text-decoration-thickness: 3px;
+  animation: pf-underline 380ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes pf-underline {
+  from {
+    background-size: 0 1px;
+  }
 }
 
 /* ----- hero ---------------------------------------------------------------- */
@@ -229,14 +208,14 @@ body.portfolio-mode .pf-progress {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 24px 48px;
-  padding: 104px 0 44px;
+  padding: 88px 0 36px;
 }
 
 .pf-name {
   display: flex;
   flex-wrap: wrap;
-  margin: 0 0 22px -0.04em;
-  font: 600 clamp(56px, 9.6vw, 124px) / 0.86 var(--font-display);
+  margin: 0 0 14px -0.04em;
+  font: 500 clamp(48px, 7vw, 84px) / 0.92 var(--font-display);
   letter-spacing: -0.045em;
   color: var(--bone);
   cursor: default;
@@ -274,38 +253,138 @@ body.portfolio-mode .pf-letter {
 }
 
 .pf-role {
-  max-width: 34ch;
-  font: 500 24px/1.35 var(--font-display);
+  max-width: 40ch;
+  font: 400 18px/1.4 var(--font-display);
 }
 
 .pf-hero-text .pf-meta {
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .pf-hero-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 20px;
-  margin-top: 28px;
+  gap: 12px 18px;
+  margin-top: 22px;
 }
 
-/* ----- portrait: a red hologram that turns toward the pointer -------------- */
+/* ----- portrait: a hanging scroll that unrolls, and turns toward the pointer -- */
 .pf-holo {
   position: relative;
   flex: none;
-  width: 216px;
-  height: 256px;
+  --w: 164px;
+  width: var(--w);
+  margin: 0 9px;
   transition: transform 160ms ease-out;
 }
 
-.pf-holo-frame {
+/* the cord it hangs by: the top half of a square stood on its corner */
+.pf-kake-cord {
+  height: calc(var(--w) * 0.16);
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 1px), #c9554a calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px)) left / 50% 100% no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - 1px), #c9554a calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1px)) right / 50% 100% no-repeat;
+}
+
+/* a lacquered rod with a cap at each end */
+.pf-kake-rod {
+  position: relative;
+  z-index: 1;
+  height: 7px;
+  margin: 0 -3px;
+  background: linear-gradient(to bottom, #5a4038, #2b1c18 60%, #160d0b);
+}
+
+.pf-kake-rod::before,
+.pf-kake-rod::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 6px;
+  background: linear-gradient(to bottom, #ff4a3c, var(--red) 45%, #7d0502);
+}
+
+.pf-kake-rod::before {
+  left: -6px;
+}
+
+.pf-kake-rod::after {
+  right: -6px;
+}
+
+.pf-kake {
+  position: relative;
+  padding-bottom: 10px;
+}
+
+/* crimson silk, woven with a faint lattice, with a pale line either side */
+.pf-kake-cloth {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--w) * 0.13) calc(var(--w) * 0.1) calc(var(--w) * 0.07);
+  background:
+    linear-gradient(to right, transparent 4px, rgba(232, 200, 180, 0.35) 4px 5px, transparent 5px calc(100% - 5px), rgba(232, 200, 180, 0.35) calc(100% - 5px) calc(100% - 4px), transparent calc(100% - 4px)),
+    repeating-linear-gradient(60deg, transparent 0 7px, rgba(255, 120, 100, 0.1) 7px 8px),
+    repeating-linear-gradient(-60deg, transparent 0 7px, rgba(255, 120, 100, 0.1) 7px 8px),
+    linear-gradient(to bottom, #5c0d0b, #430807 70%, #350605);
+}
+
+.pf-kake-seal {
+  margin-top: calc(var(--w) * 0.06);
+  padding: 3px 2px;
+  background: var(--red);
+  color: #ffe9df;
+  font: 500 10px/1.05 var(--font-jp);
+  writing-mode: vertical-rl;
+}
+
+/* as tall as the cloth, so sliding it by its own height rolls the rod up to the top */
+.pf-kake-foot {
   position: absolute;
   inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.pf-kake-foot .pf-kake-rod {
+  height: 10px;
+}
+
+body.portfolio-mode .pf-kake-cloth {
+  animation: pf-unroll-cloth 1100ms 450ms cubic-bezier(0.3, 0, 0.15, 1) both;
+}
+
+body.portfolio-mode .pf-kake-foot {
+  animation: pf-unroll-rod 1100ms 450ms cubic-bezier(0.3, 0, 0.15, 1) both;
+}
+
+@keyframes pf-unroll-cloth {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes pf-unroll-rod {
+  from {
+    transform: translateY(calc(-100% + 10px));
+  }
+}
+
+.pf-holo-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 6;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid #6b1410;
-  border-radius: var(--round);
+  outline: 1px solid rgba(232, 200, 180, 0.45);
   background: #000;
   animation: holo-flicker 6.5s linear infinite;
 }
@@ -321,6 +400,13 @@ body.portfolio-mode .pf-letter {
   filter: grayscale(1) contrast(1.25) brightness(1.35);
 }
 
+/* a closer crop of a photograph: the face fills the frame */
+.pf-holo-img:not(.is-default) {
+  inset: -14% -20% auto;
+  width: 140%;
+  height: 140%;
+}
+
 .pf-holo-img.is-default {
   image-rendering: pixelated;
 }
@@ -332,13 +418,13 @@ body.portfolio-mode .pf-letter {
   animation: holo-glitch 4.8s steps(1, end) infinite;
 }
 
-/* Red tint overlay */
+/* Lit pale, like the portrait on the welcome screen */
 .pf-holo-frame::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: #ff1e0a;
+  background: #ffd9c6;
   mix-blend-mode: multiply;
 }
 
@@ -346,9 +432,9 @@ body.portfolio-mode .pf-letter {
 .pf-holo-frame::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -3px 0 0;
   z-index: 3;
-  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.62) 2px 3px);
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.34) 2px 3px);
   animation: holo-scan 1.6s linear infinite;
 }
 
@@ -369,22 +455,83 @@ body.portfolio-mode .pf-letter {
   50% { transform: translateY(300%); }
 }
 
-/* ----- console ------------------------------------------------------------- */
+/* ----- console: one line, until it is used ---------------------------------- */
 
 .pf-console {
-  padding: 18px 20px 14px;
-  border: 1px solid #3a3b42;
-  background: #0c0c12;
-  font: 400 14px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  border-bottom: 1px solid #2c2d34;
+  font: 400 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: text;
+  transition: border-color 200ms ease;
 }
 
 .pf-console:focus-within {
   border-color: var(--red);
 }
 
+.pf-console-line {
+  display: flex;
+  gap: 9px;
+  padding: 10px 0 6px;
+  font-size: 15px;
+}
+
+.pf-prompt {
+  color: #ff3b30;
+  white-space: nowrap;
+}
+
+.pf-console-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--bone);
+  font: inherit;
+  caret-color: var(--red);
+}
+
+.portfolio .pf-console-input:focus-visible {
+  outline: none;
+}
+
+.pf-console-input::placeholder {
+  color: #7b7f88;
+}
+
+.pf-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  padding-bottom: 12px;
+}
+
+.pf-quick .pf-text-btn {
+  padding: 6px 0;
+  background: none;
+  color: #a2a6ae;
+  font: inherit;
+}
+
+.pf-quick .pf-text-btn:hover {
+  color: var(--bone);
+}
+
+.pf-console-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 380ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 380ms;
+}
+
+.pf-console.open .pf-console-fold {
+  grid-template-rows: 200px;
+  visibility: visible;
+}
+
 .pf-console-log {
-  height: 218px;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--stone-2) transparent;
@@ -394,6 +541,10 @@ body.portfolio-mode .pf-letter {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: #c4c6ca;
+}
+
+.pf-out:last-child {
+  padding-bottom: 14px;
 }
 
 .pf-out.cmd {
@@ -413,100 +564,105 @@ body.portfolio-mode .pf-letter {
   color: #ff5a50;
 }
 
-.pf-console-line {
-  display: flex;
-  gap: 9px;
-  margin-top: 8px;
+/* ----- sections, hung on the red thread ------------------------------------ */
+
+/* The label stands left of the thread and stays while its section passes. */
+.pf-threaded {
+  --label: 148px;
+  --gap: 40px;
+  position: relative;
+  margin-top: 56px;
 }
 
-.pf-prompt {
-  color: #ff3b30;
-  white-space: nowrap;
+.pf-thread {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--label) + var(--gap));
+  width: 1px;
+  background: #2c2d34;
 }
 
-.pf-console-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--bone);
-  font: inherit;
-  caret-color: var(--red);
+.pf-thread-fill {
+  height: 100%;
+  background: var(--red);
+  transform: scaleY(0);
+  transform-origin: top;
+  will-change: transform;
 }
-
-.portfolio .pf-console-input:focus-visible {
-  outline: none;
-}
-
-.pf-console-input::placeholder {
-  color: #7b7f88;
-}
-
-.pf-quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 22px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid #24252b;
-}
-
-.pf-quick .pf-text-btn {
-  font: inherit;
-}
-
-/* ----- sections ------------------------------------------------------------ */
 
 .pf-section {
-  padding-top: 112px;
-  scroll-margin-top: -48px;
+  display: grid;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  column-gap: calc(var(--gap) * 2);
+  padding-bottom: 88px;
+  scroll-margin-top: 64px;
+}
+
+.pf-section:last-child {
+  padding-bottom: 0;
 }
 
 .pf-section-head {
+  position: sticky;
+  top: 72px;
+  align-self: start;
   display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #3a3b42;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
 }
 
-.pf-icon,
-.pf-tick-icon {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+/* the knot: its section's place on the thread */
+.pf-section-head::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  right: calc(var(--gap) * -1 - 4.5px);
+  width: 8px;
+  height: 8px;
+  background: var(--red);
+  transform: rotate(45deg) scale(0);
+  transition: transform 420ms 200ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
-.pf-icon {
-  width: 36px;
-  height: 36px;
+.visible .pf-section-head::after {
+  transform: rotate(45deg);
+}
+
+.pf-kanji {
+  font: 500 22px/26px var(--font-jp);
   color: #ff2a20;
 }
 
 .pf-section-title {
-  margin: 0;
-  font: 600 40px/1.05 var(--font-display);
-  letter-spacing: -0.025em;
+  margin: 4px 0 2px;
+  font: 500 19px/1.2 var(--font-display);
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
 .pf-visit {
-  margin-left: auto;
-  white-space: nowrap;
+  background: none;
+  color: #a2a6ae;
+  font-size: 13px;
+}
+
+.pf-visit:hover {
+  color: var(--bone);
+}
+
+.pf-section-body {
+  min-width: 0;
 }
 
 .pf-sub {
-  margin: 48px 0 6px;
-  font: 600 20px/1.2 var(--font-display);
+  margin: 32px 0 4px;
+  font: 500 15px/1.2 var(--font-display);
 }
 
 .pf-date {
-  font-size: 14px;
+  font-size: 13px;
   color: #a2a6ae;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -516,8 +672,8 @@ body.portfolio-mode .pf-letter {
 
 .pf-ladder {
   position: relative;
-  height: 158px;
-  margin: 8px 0 28px;
+  height: 112px;
+  margin: 0 0 18px;
 }
 
 .pf-ladder::before {
@@ -525,17 +681,17 @@ body.portfolio-mode .pf-letter {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 34px;
-  height: 8px;
+  bottom: 28px;
+  height: 5px;
   /* rungs */
-  background: repeating-linear-gradient(to right, #45464e 0 1px, transparent 1px 2.5%);
-  border-bottom: 1px solid #45464e;
+  background: repeating-linear-gradient(to right, #3a3b42 0 1px, transparent 1px 2.5%);
+  border-bottom: 1px solid #3a3b42;
 }
 
 .pf-ladder-end {
   position: absolute;
   bottom: 0;
-  font-size: 14px;
+  font-size: 13px;
   color: #a2a6ae;
 }
 
@@ -547,8 +703,8 @@ body.portfolio-mode .pf-letter {
   position: absolute;
   left: var(--from);
   width: calc(var(--to) - var(--from));
-  bottom: 33px;
-  height: 3px;
+  bottom: 27px;
+  height: 2px;
   background: var(--red);
   transform: scaleX(0);
   transform-origin: right;
@@ -562,38 +718,53 @@ body.portfolio-mode .pf-letter {
 .pf-mark {
   position: absolute;
   left: var(--at);
-  bottom: 34px;
+  bottom: 28px;
   display: flex;
   flex-direction: column;
-  padding: 0 0 26px 12px;
-  border-left: 3px solid var(--bone);
+  padding: 0 0 18px 10px;
+  border-left: 1px solid var(--bone);
 }
 
 .pf-mark.best {
   border-color: var(--red);
 }
 
+.pf-mark.flip {
+  left: auto;
+  right: calc(100% - var(--at));
+  padding: 0 10px 18px 0;
+  border-left: 0;
+  border-right: 1px solid var(--bone);
+  text-align: right;
+}
+
+.pf-mark.flip.best {
+  border-color: var(--red);
+}
+
 .pf-mark-num {
-  font: 600 64px/0.9 var(--font-display);
+  font: 500 38px/0.95 var(--font-display);
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
 .pf-mark-label {
-  margin-top: 6px;
-  font-size: 14px;
-  color: #c4c6ca;
+  margin-top: 4px;
+  font-size: 13px;
+  color: #a2a6ae;
 }
 
 .pf-facts {
   display: flex;
-  gap: 56px;
-  margin: 30px 0 0;
+  gap: 28px;
+  margin: 14px 0 0;
 }
 
 .pf-facts > div {
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  gap: 7px;
 }
 
 .pf-facts dt {
@@ -606,29 +777,33 @@ body.portfolio-mode .pf-letter {
 }
 
 .pf-fact-num {
-  font: 600 38px/1.1 var(--font-display);
+  font: 500 20px/1.2 var(--font-display);
   font-variant-numeric: tabular-nums;
 }
 
 /* one block per break */
 .pf-tally-row {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 3ch 110px;
+  grid-template-columns: 190px minmax(0, 1fr) 3ch;
   align-items: center;
-  gap: 20px;
-  min-height: 56px;
-  border-bottom: 1px solid #24252b;
+  gap: 16px;
+  min-height: 36px;
+}
+
+.pf-tally-name {
+  font-size: 14px;
+  color: #c4c6ca;
 }
 
 .pf-blocks {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 
 .pf-blocks i {
-  width: 20px;
-  height: 20px;
+  width: 12px;
+  height: 12px;
   background: var(--red);
   transform: scale(0);
   transition: transform 260ms calc(200ms + var(--n) * 45ms) cubic-bezier(0.2, 1.4, 0.4, 1);
@@ -646,40 +821,25 @@ body.portfolio-mode .pf-letter {
 }
 
 .pf-wall {
-  padding: 1px 10px;
-  border: 1px dashed #5b5e66;
   font-size: 13px;
   color: #a2a6ae;
 }
 
 .pf-tally-num {
-  font: 600 20px/1 var(--font-display);
+  font: 500 16px/1 var(--font-display);
   text-align: right;
-}
-
-.pf-tally-share {
-  font-size: 14px;
-  color: #a2a6ae;
 }
 
 /* ----- shrine: blades ------------------------------------------------------ */
 
-.pf-rack {
-  margin-top: 22px !important;
-}
-
-.pf-rack li {
-  border-bottom: 1px solid #24252b;
-}
-
 .pf-blade {
   appearance: none;
   display: grid;
-  grid-template-columns: 330px minmax(0, 1fr) auto;
+  grid-template-columns: 200px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
   width: 100%;
-  padding: 20px 0;
+  padding: 11px 0;
   border: 0;
   background: none;
   color: var(--bone);
@@ -687,79 +847,90 @@ body.portfolio-mode .pf-letter {
 }
 
 .pf-blade-title {
-  font: 600 19px/1.3 var(--font-display);
+  font: 500 16px/1.35 var(--font-display);
+  color: #c4c6ca;
+  transition: color 200ms ease;
+}
+
+.pf-blade:hover .pf-blade-title,
+.drawn .pf-blade-title {
+  color: var(--bone);
 }
 
 .pf-katana {
   position: relative;
   display: flex;
   align-items: center;
-  height: 24px;
+  max-width: 260px;
+  height: 18px;
+  overflow: hidden; /* the scabbard slides off, not over the page */
 }
 
 .pf-tsuka {
-  width: 74px;
-  height: 14px;
+  flex: none;
+  width: 44px;
+  height: 9px;
   background:
-    repeating-linear-gradient(60deg, transparent 0 5px, rgba(232, 230, 227, 0.28) 5px 7px),
-    repeating-linear-gradient(-60deg, transparent 0 5px, rgba(232, 230, 227, 0.28) 5px 7px),
+    repeating-linear-gradient(60deg, transparent 0 4px, rgba(232, 230, 227, 0.28) 4px 5px),
+    repeating-linear-gradient(-60deg, transparent 0 4px, rgba(232, 230, 227, 0.28) 4px 5px),
     #22232a;
 }
 
 .pf-tsuba {
-  width: 6px;
-  height: 24px;
+  flex: none;
+  width: 4px;
+  height: 18px;
   background: var(--red);
   z-index: 2;
 }
 
 .pf-steel {
-  position: relative;
-  width: 210px;
-  height: 11px;
-  padding-left: 10px;
-  background: linear-gradient(to bottom, #f1efec 0 42%, #9b9ea6 42% 58%, #d6d5d3 58%);
+  flex: 1;
+  height: 10px;
+  margin-right: 10px;
+  padding-left: 8px;
+  background: linear-gradient(to bottom, #f1efec 0 60%, #9b9ea6 60% 70%, #d6d5d3 70%);
   clip-path: polygon(0 0, 94% 0, 100% 100%, 0 100%);
   color: #1a1a1d;
-  font: 600 11px/11px var(--font-display);
+  font: 600 10px/10px var(--font-display);
 }
 
 .pf-saya {
   position: absolute;
-  left: 80px;
-  width: 218px;
-  height: 15px;
+  left: 48px;
+  right: 0;
+  height: 11px;
   z-index: 1;
   background: linear-gradient(to bottom, #4b0d0d, #2a0808 60%, #1a0606);
-  border-right: 5px solid #6a6d75;
-  transition: transform 420ms cubic-bezier(0.3, 0, 0.1, 1), opacity 420ms ease;
+  border-right: 3px solid #6a6d75;
+  transition: transform 520ms cubic-bezier(0.3, 0, 0.1, 1);
 }
 
 .pf-blade:hover .pf-saya,
 .pf-blade:focus-visible .pf-saya {
-  transform: translateX(34px);
+  transform: translateX(22px);
 }
 
 .drawn .pf-blade .pf-saya {
-  transform: translateX(120px);
-  opacity: 0;
+  transform: translateX(105%);
 }
 
 .pf-blade-detail {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: grid-template-rows 360ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .pf-blade-detail > div {
   overflow: hidden;
   visibility: hidden;
-  transition: visibility 320ms;
+  transition: visibility 360ms;
 }
 
 .pf-blade-detail p {
-  padding: 0 0 22px 358px;
-  color: #c4c6ca;
+  padding: 0 0 14px 224px;
+  font-size: 14px;
+  color: #a2a6ae;
 }
 
 .drawn .pf-blade-detail {
@@ -775,28 +946,29 @@ body.portfolio-mode .pf-letter {
 .pf-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 4px 18px;
+  margin-bottom: 8px;
 }
 
 .pf-filter {
   appearance: none;
-  padding: 9px 14px;
-  border: 1px solid #45464e;
-  border-radius: var(--round);
-  background: #090910;
-  color: #c4c6ca;
-  font: 500 14px/1 var(--font-body);
+  flex: none;
+  padding: 7px 0;
+  border: 0;
+  background: linear-gradient(var(--red), var(--red)) 0 100% / 0 1px no-repeat;
+  color: #a2a6ae;
+  font: 400 13px/1.2 var(--font-body);
+  white-space: nowrap;
+  transition: background-size 260ms cubic-bezier(0.2, 0.7, 0.2, 1), color 160ms ease;
 }
 
 .pf-filter:hover {
-  border-color: var(--bone);
+  color: var(--bone);
 }
 
 .pf-filter[aria-pressed="true"] {
-  background: var(--bone);
-  border-color: var(--bone);
-  color: #090910;
+  background-size: 100% 1px;
+  color: var(--bone);
 }
 
 .pf-scroll-row {
@@ -804,11 +976,10 @@ body.portfolio-mode .pf-letter {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px 24px;
+  gap: 4px 24px;
   width: 100%;
-  padding: 24px 0;
+  padding: 16px 0;
   border: 0;
-  border-bottom: 1px solid #24252b;
   background: none;
   color: var(--bone);
   font-family: var(--font-body);
@@ -821,12 +992,12 @@ body.portfolio-mode .pf-letter {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
-  height: 3px;
+  bottom: 0;
+  height: 1px;
   background: var(--red);
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform 360ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .pf-scroll-row:hover::after,
@@ -835,16 +1006,20 @@ body.portfolio-mode .pf-letter {
 }
 
 .pf-scroll-title {
-  font: 600 22px/1.25 var(--font-display);
+  font: 500 18px/1.3 var(--font-display);
   letter-spacing: -0.01em;
 }
 
 .pf-scroll-preview {
   grid-column: 1 / -1;
-  max-width: 68ch;
-  font-size: 15px;
-  line-height: 1.6;
-  color: #c4c6ca;
+  max-width: 64ch;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #b4b7bd;
 }
 
 .pf-scroll-row .pf-meta {
@@ -856,20 +1031,19 @@ body.portfolio-mode .pf-letter {
 .pf-bench {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 40px 36px;
+  gap: 26px 32px;
 }
 
 .pf-tool {
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
 .pf-screen {
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  border: 1px solid #3a3b42;
   background: #0e0e10;
 }
 
@@ -885,22 +1059,19 @@ body.portfolio-mode .pf-letter {
   image-rendering: pixelated;
 }
 
-.pf-tool:hover .pf-screen {
-  border-color: var(--red);
-}
-
 .pf-tool:hover .pf-tool-img {
   transform: scale(1.12);
 }
 
 .pf-tool-name {
-  margin: 0 0 4px;
-  font: 600 19px/1.25 var(--font-display);
+  margin: 0 0 2px;
+  font: 500 16px/1.3 var(--font-display);
 }
 
 .pf-tool-text p {
-  margin-bottom: 6px;
-  color: #c4c6ca;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #b4b7bd;
 }
 
 /* ----- dojo: the path ------------------------------------------------------ */
@@ -909,23 +1080,23 @@ body.portfolio-mode .pf-letter {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  margin: 14px 0 32px !important;
+  margin: 6px 0 24px !important;
 }
 
 .pf-path li {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 32px 16px 0 0;
+  padding: 24px 14px 0 0;
 }
 
 .pf-path li::before {
   content: "";
   position: absolute;
-  top: 7px;
+  top: 5px;
   left: 0;
   right: 0;
-  height: 3px;
+  height: 1px;
   background: var(--red);
   transform: scaleX(0);
   transform-origin: left;
@@ -941,9 +1112,9 @@ body.portfolio-mode .pf-letter {
   position: absolute;
   top: 0;
   left: 0;
-  width: 17px;
-  height: 17px;
-  border: 3px solid var(--red);
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--red);
   background: #090910;
 }
 
@@ -952,7 +1123,7 @@ body.portfolio-mode .pf-letter {
 }
 
 .pf-step-name {
-  font: 600 19px/1.25 var(--font-display);
+  font: 500 16px/1.3 var(--font-display);
 }
 
 /* ----- map ----------------------------------------------------------------- */
@@ -960,55 +1131,65 @@ body.portfolio-mode .pf-letter {
 .pf-map .district-map {
   display: block;
   width: 100%;
-  max-height: 72dvh;
-  margin: 26px 0 18px;
-  border: 1px solid #3a3b42;
-  background: #0c0c12;
+  max-height: 60dvh;
+  margin: 18px 0 12px;
 }
 
 .pf-places {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 26px;
+  gap: 4px 22px;
 }
 
-/* ----- section rail -------------------------------------------------------- */
+/* ----- section dock: icons, with the name of where you are ------------------ */
 
 .pf-rail {
   position: fixed;
   z-index: 3;
-  left: 22px;
-  top: 50%;
+  left: 50%;
+  bottom: calc(16px + var(--safe-b));
   display: flex;
-  flex-direction: column;
-  transform: translateY(-50%);
+  padding: 0 6px;
+  border: 1px solid #2c2d34;
+  border-radius: 24px;
+  background: rgba(12, 12, 18, 0.96);
+  transform: translateX(-50%);
+}
+
+.portfolio.pf-shifting .pf-rail {
+  opacity: 0;
 }
 
 .pf-tick {
   appearance: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 6px;
+  height: 46px;
+  padding: 0 12px;
   border: 0;
   background: none;
   color: #a2a6ae;
-  font: 500 14px/1 var(--font-body);
+  font: 500 13px/1 var(--font-body);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .pf-tick-icon {
-  width: 22px;
-  height: 22px;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .pf-tick-name {
-  padding: 5px 8px;
-  background: #090910;
+  max-width: 0;
+  overflow: hidden;
   opacity: 0;
-  transform: translateX(-6px);
-  transition: opacity 140ms ease, transform 140ms ease;
   white-space: nowrap;
-  pointer-events: none;
+  transition: max-width 320ms cubic-bezier(0.2, 0.7, 0.2, 1), margin 320ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 200ms ease;
 }
 
 .pf-tick[aria-current],
@@ -1020,19 +1201,18 @@ body.portfolio-mode .pf-letter {
   color: #ff3b30;
 }
 
-.pf-tick:hover .pf-tick-name,
+.pf-tick[aria-current] .pf-tick-name,
 .pf-tick:focus-visible .pf-tick-name {
+  max-width: 72px;
+  margin-left: 8px;
   opacity: 1;
-  transform: none;
 }
 
-/* With room beside the text, the names stay out. */
-@media (min-width: 1400px) {
-  .pf-tick-name {
-    padding: 0;
-    background: none;
+@media (hover: hover) {
+  .pf-tick:hover .pf-tick-name {
+    max-width: 72px;
+    margin-left: 8px;
     opacity: 1;
-    transform: none;
   }
 }
 
@@ -1070,7 +1250,14 @@ body.portfolio-mode .pf-letter {
 
 .pf-reader-progress {
   flex: none;
-  height: 3px;
+  height: 2px;
+}
+
+.pf-progress-fill {
+  height: 100%;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
 }
 
 .pf-reader-bar {
@@ -1103,7 +1290,7 @@ body.portfolio-mode .pf-letter {
 .pf-reader-title {
   margin-top: 0;
   margin-bottom: 10px;
-  font: 600 34px/1.12 var(--font-display);
+  font: 600 28px/1.15 var(--font-display);
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
@@ -1116,74 +1303,66 @@ body.portfolio-mode .pf-letter {
 
 /* ----- responsive ---------------------------------------------------------- */
 
-/* No room beside the text: the rail becomes a strip along the top. */
-@media (max-width: 1240px) {
-  .pf-rail {
-    left: 0;
-    right: 0;
-    top: 0;
-    flex-direction: row;
-    height: calc(62px + var(--safe-t));
-    padding: var(--safe-t) 130px 0 18px;
-    align-items: center;
-    gap: 4px;
-    transform: none;
-    background: #090910;
-    border-bottom: 1px solid #24252b;
-  }
-
-  .pf-tick-name {
-    padding: 0;
-    background: none;
-    opacity: 1;
-    transform: none;
-  }
-
-  .pf-tick {
-    padding: 12px 8px;
-  }
-
-  .pf-section {
-    scroll-margin-top: 20px;
-  }
-}
-
 @media (max-width: 860px) {
   /* the text fills the width, so the rain steps back everywhere */
   .pf-bg::before {
     background: rgba(9, 9, 16, 0.84);
   }
 
-  .pf-tally-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 16px;
-    padding: 14px 0;
+  /* the thread moves to the edge and the labels sit on it */
+  .pf-threaded {
+    --gap: 22px;
+    margin-top: 44px;
   }
 
-  .pf-tally-row .pf-blocks {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .pf-thread {
+    left: 4px;
   }
 
-  .pf-tally-share {
-    display: none;
+  .pf-section {
+    display: block;
+    padding: 0 0 56px var(--gap);
+    scroll-margin-top: 28px;
   }
 
-  .pf-blade {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px 16px;
+  .pf-section-head {
+    position: relative;
+    top: 0;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 16px;
+    text-align: left;
   }
 
-  .pf-katana {
-    grid-column: 1 / -1;
+  .pf-section-head::after {
+    top: 10px;
+    right: auto;
+    left: calc(var(--gap) * -1 + 0.5px);
   }
 
-  .pf-blade-detail p {
-    padding-left: 0;
+  .pf-section-title {
+    margin: 0;
+    font-size: 21px;
   }
 
-  .pf-bench {
-    grid-template-columns: 1fr;
+  .pf-kanji {
+    font-size: 18px;
+  }
+
+  .pf-visit {
+    margin-left: auto;
+  }
+
+  .pf-visit,
+  .pf-text-btn,
+  .pf-link {
+    padding: 9px 0;
+    background-position: 0 calc(100% - 7px);
+  }
+
+  .pf-quick .pf-text-btn {
+    padding: 9px 0;
   }
 }
 
@@ -1192,63 +1371,124 @@ body.portfolio-mode .pf-letter {
     --gutter: 20px;
   }
 
+  /* name and portrait side by side; the rest runs under both */
   .pf-hero {
-    grid-template-columns: minmax(0, 1fr);
-    padding-top: 86px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0 16px;
+    padding: 72px 0 26px;
   }
 
-  .pf-holo {
-    order: -1;
-    width: 150px;
-    height: 190px;
+  .pf-hero-text {
+    display: contents;
   }
 
   .pf-name {
-    font-size: clamp(52px, 17vw, 96px);
+    margin-bottom: 0;
+    font-size: clamp(44px, 16vw, 68px);
+  }
+
+  .pf-holo {
+    grid-area: 1 / 2;
+    --w: 96px;
+  }
+
+  .pf-role,
+  .pf-hero .pf-meta,
+  .pf-hero-links {
+    grid-column: 1 / -1;
   }
 
   .pf-role {
-    font-size: 20px;
+    margin-top: 16px !important;
+    font-size: 16px;
   }
 
-  .pf-section {
-    padding-top: 84px;
+  .pf-hero-links {
+    gap: 6px clamp(8px, 3.5vw, 14px);
+    margin-top: 18px;
   }
 
-  .pf-section-head {
-    flex-wrap: wrap;
-    gap: 6px 12px;
+  .pf-btn {
+    padding: 12px clamp(10px, 4vw, 18px);
   }
 
-  .pf-icon {
-    width: 28px;
-    height: 28px;
+  /* 16px: iOS zooms into anything smaller */
+  .pf-console-line {
+    font-size: 16px;
   }
 
-  .pf-section-title {
-    font-size: 31px;
+  .pf-quick,
+  .pf-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent);
+    mask-image: linear-gradient(to right, #000 88%, transparent);
   }
 
-  .pf-visit {
-    flex-basis: 100%;
-    margin: 0;
+  .pf-quick::-webkit-scrollbar,
+  .pf-filters::-webkit-scrollbar {
+    display: none;
   }
 
-  .pf-mark-num {
-    font-size: 42px;
+  .pf-quick > :last-child,
+  .pf-filters > :last-child {
+    margin-right: 12%;
   }
 
-  .pf-ladder {
-    height: 134px;
+  .pf-lede {
+    font-size: 15px;
+  }
+
+  .pf-tally-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 16px;
+    padding: 8px 0;
+    min-height: 0;
+  }
+
+  .pf-tally-row .pf-blocks {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .pf-blade {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 16px;
+    padding: 10px 0;
+  }
+
+  .pf-katana {
+    grid-column: 1 / -1;
+    width: 200px;
+  }
+
+  .pf-blade-title {
+    font-size: 15px;
+  }
+
+  .pf-blade-detail p {
+    padding: 0 0 8px;
   }
 
   .pf-scroll-row {
     grid-template-columns: minmax(0, 1fr);
+    padding: 12px 0;
+  }
+
+  .pf-scroll-title {
+    font-size: 17px;
+  }
+
+  .pf-bench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
   }
 
   .pf-tool {
-    grid-template-columns: 112px minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 14px;
   }
 
   .pf-path {
@@ -1256,15 +1496,15 @@ body.portfolio-mode .pf-letter {
   }
 
   .pf-path li {
-    padding: 0 0 26px 38px;
+    padding: 0 0 16px 26px;
   }
 
   .pf-path li::before {
-    top: 8px;
-    bottom: -8px;
-    left: 7px;
+    top: 6px;
+    bottom: -6px;
+    left: 5px;
     right: auto;
-    width: 3px;
+    width: 1px;
     height: auto;
     transform: scaleY(0);
     transform-origin: top;
@@ -1275,20 +1515,7 @@ body.portfolio-mode .pf-letter {
   }
 
   .pf-path li::after {
-    top: 4px;
-  }
-
-  .pf-tick {
-    padding: 12px 9px;
-  }
-
-  .pf-tick-name {
-    display: none;
-  }
-
-  .pf-rail {
-    padding-left: 12px;
-    padding-right: 70px;
+    top: 5px;
   }
 
   .pf-reader {
@@ -1300,16 +1527,16 @@ body.portfolio-mode .pf-letter {
   }
 
   .pf-reader-bar {
-    padding: 12px 20px;
+    padding: calc(6px + var(--safe-t)) 20px 6px;
     gap: 16px;
   }
 
   .pf-reader-body {
-    padding: 26px 20px 48px;
+    padding: 22px 20px 48px;
   }
 
   .pf-reader-title {
-    font-size: 27px;
+    font-size: 24px;
   }
 }
 

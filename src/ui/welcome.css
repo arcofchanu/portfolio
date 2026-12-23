@@ -23,19 +23,31 @@
 .welcome-card {
   /* How far the seam leans: its offset from --cut at the top and bottom edges. */
   --lean: 9vh;
-  --word: clamp(52px, min(12.6vw, 27vh), 260px);
+  --word: clamp(40px, min(8.6vw, 19vh), 168px);
   --cut: 50%;
   position: absolute;
   inset: 0;
-  transition: --cut 480ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  touch-action: none; /* the cut is dragged */
+  user-select: none;
+  -webkit-user-select: none;
+  transition: --cut 620ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .welcome[data-side="portfolio"] .welcome-card {
-  --cut: 56%;
+  --cut: 57%;
 }
 
 .welcome[data-side="world"] .welcome-card {
-  --cut: 44%;
+  --cut: 43%;
+}
+
+.welcome.dragging .welcome-card {
+  transition: none; /* the cut is in your hand */
+}
+
+.welcome.dragging,
+.welcome.dragging * {
+  cursor: grabbing;
 }
 
 .welcome-name {
@@ -53,17 +65,18 @@
   position: absolute;
   inset: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .wl-ronin {
-  background: #090910;
-  clip-path: polygon(0 0, calc(var(--cut) + var(--lean) - 7px) 0, calc(var(--cut) - var(--lean) - 7px) 100%, 0 100%);
+  /* the blade's light falls on the dark half */
+  background: radial-gradient(90% 80% at 62% 42%, #2a070a, #12080d 55%, #090910);
+  clip-path: polygon(0 0, calc(var(--cut) + var(--lean)) 0, calc(var(--cut) - var(--lean)) 100%, 0 100%);
 }
 
 .wl-world {
-  background:
-    linear-gradient(to top, rgba(9, 9, 16, 0.94) 8%, rgba(9, 9, 16, 0.66) 48%, rgba(9, 9, 16, 0.12) 78%, transparent);
-  clip-path: polygon(calc(var(--cut) + var(--lean) + 7px) 0, 100% 0, 100% 100%, calc(var(--cut) - var(--lean) + 7px) 100%);
+  background: linear-gradient(to top, rgba(9, 9, 16, 0.72), rgba(9, 9, 16, 0.22) 50%, transparent 75%);
+  clip-path: polygon(calc(var(--cut) + var(--lean)) 0, 100% 0, 100% 100%, calc(var(--cut) - var(--lean)) 100%);
 }
 
 /* the half you are not looking at steps back */
@@ -71,58 +84,66 @@
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1; /* under the text; the body itself must stay out of a layer of its own, so the hologram can blend */
+  z-index: -1; /* under the text */
   background: #090910;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 320ms ease;
+  transition: opacity 420ms ease;
 }
 
 .welcome[data-side="portfolio"] .wl-world::after,
 .welcome[data-side="world"] .wl-ronin::after {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
-/* Both bodies hang off the seam, with the word exactly at mid height, where the seam is at --cut. */
+/* Both bodies cover the screen, put their text against its middle and slide along with the
+   cut (a transform, so nothing is laid out again). The word is exactly at mid height, where
+   the seam is at --cut. */
 .wl-body {
+  --beside: calc(50% + 7px);
   position: absolute;
-  top: 0;
-  bottom: 0;
+  inset: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  transform: translateX(calc(var(--cut) - 50%));
 }
 
 .wl-ronin .wl-body {
-  left: 32px;
-  right: calc(100% - var(--cut) + 7px);
+  padding-right: var(--beside);
   justify-items: end;
   text-align: right;
 }
 
 .wl-world .wl-body {
-  left: calc(var(--cut) + 7px);
-  right: 32px;
+  padding-left: var(--beside);
   justify-items: start;
 }
 
 .wl-word {
-  font: 600 var(--word) / 0.86 var(--font-display);
+  grid-row: 2;
+  font: 500 var(--word) / 0.86 var(--font-display);
   letter-spacing: -0.035em;
-  padding: 0 0.17em 0.04em;
+  padding: 0 0.2em 0.04em;
   white-space: nowrap;
+  -webkit-text-stroke: 1px transparent;
+  transition: color 420ms ease, -webkit-text-stroke-color 420ms ease;
 }
 
-.wl-world .wl-word {
-  text-shadow: 0 2px 24px rgba(9, 9, 16, 0.55);
+/* ... and its word empties to an outline */
+.welcome[data-side="portfolio"] .wl-world .wl-word,
+.welcome[data-side="world"] .wl-ronin .wl-word {
+  color: transparent;
+  -webkit-text-stroke-color: rgba(232, 230, 227, 0.6);
 }
 
 /* Lines below the word follow the seam down and to the left. */
 .wl-under {
+  grid-row: 3;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 18px;
-  padding-top: 20px;
+  gap: 10px;
+  padding-top: 16px;
 }
 
 .wl-ronin .wl-under {
@@ -130,7 +151,7 @@
 }
 
 .wl-under > * {
-  --step: calc(var(--i) * 1.7vh + 1.2vh);
+  --step: calc(var(--i) * 0.9vh + 1vh);
 }
 
 .wl-ronin .wl-under > * {
@@ -144,87 +165,165 @@
 .welcome-who {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   justify-content: inherit;
   gap: 2px 10px;
-  font-size: 16px;
-  line-height: 1.35;
+  font: 500 18px/1.3 var(--font-display);
+  color: var(--bone);
 }
 
 .welcome-who .handle {
-  font-family: var(--font-display);
   font-weight: 600;
 }
 
 .welcome-who .role {
-  color: #a9adb5;
+  color: #ff6a55;
 }
 
-.wl-world .welcome-who {
-  color: #c4c6ca;
+.wl-world .wl-under {
+  text-shadow: 0 1px 10px rgba(9, 9, 16, 0.9);
 }
 
 .welcome-stats {
   display: flex;
-  gap: 26px;
+  gap: 22px;
   margin-top: 0;
   margin-bottom: 0;
 }
 
 .welcome-stat {
   display: flex;
-  flex-direction: column-reverse;
-  gap: 5px;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .welcome-stat dt {
-  font-size: 12px;
-  line-height: 1;
-  color: #a9adb5;
+  font-size: 14px;
+  color: #cfcdca;
 }
 
 .welcome-stat dd {
   margin: 0;
-  font: 600 26px/1 var(--font-display);
+  font: 600 22px/1.2 var(--font-display);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  color: #fff;
 }
 
 .welcome-stat dd.dash {
   color: var(--steel);
 }
 
+/* The way in: a slim plate cut at the angle of the blade. RONIN's is red, WORLD's is steel. */
 .welcome-enter {
   appearance: none;
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 22px;
-  border: 1px solid var(--bone);
-  border-radius: var(--round);
-  background: transparent;
-  color: var(--bone);
-  font: 600 15px/1 var(--font-display);
+  height: 46px;
+  margin-top: 6px;
+  padding: 0 24px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: 600 16px/1 var(--font-display);
+  text-shadow: none;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.wl-world .welcome-enter {
+  color: #0e0e10;
+}
+
+.welcome-enter::before,
+.welcome-enter::after {
+  content: "";
+  position: absolute;
+  inset: 0 4px;
+  z-index: -1;
+  background: var(--red);
+  transform: skewX(-10.204deg);
+}
+
+.wl-world .welcome-enter::before {
+  background: var(--bone);
+}
+
+/* the glow behind the plate: only its opacity changes */
+.welcome-enter::after {
+  z-index: -2;
+  box-shadow: 0 0 26px 3px rgba(255, 42, 28, 0.75);
+  opacity: 0.45;
+  transition: opacity 320ms ease;
+}
+
+.wl-world .welcome-enter::after {
+  background: var(--bone);
+  box-shadow: 0 0 26px 3px rgba(232, 230, 227, 0.55);
+  opacity: 0.3;
+}
+
+.welcome[data-side="portfolio"] .wl-ronin .welcome-enter::after,
+.welcome[data-side="world"] .wl-world .welcome-enter::after {
+  opacity: 1;
+}
+
+.wl-arrow {
+  position: relative;
+  width: 22px;
+  height: 8px;
+  transition: translate 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* RONIN lies to the left: its arrow points there, from the other side of the words. */
+.wl-ronin .wl-arrow {
+  order: -1;
+  transform: scaleX(-1);
+}
+
+.wl-arrow::before,
+.wl-arrow::after {
+  content: "";
+  position: absolute;
+  right: 0;
+}
+
+.wl-arrow::before {
+  left: 0;
+  top: 3px;
+  height: 2px;
+  background: currentColor;
+}
+
+.wl-arrow::after {
+  top: 0;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+.welcome[data-side="portfolio"] .wl-ronin .wl-arrow {
+  translate: -6px 0;
+}
+
+.welcome[data-side="world"] .wl-world .wl-arrow {
+  translate: 6px 0;
 }
 
 .welcome-enter kbd {
   font: 500 12px/1 var(--font-body);
-  padding: 3px 6px;
-  border: 1px solid currentColor;
-  border-radius: 5px;
-  opacity: 0.7;
-}
-
-.welcome[data-side="portfolio"] .wl-ronin .welcome-enter,
-.welcome[data-side="world"] .wl-world .welcome-enter {
-  background: var(--red);
-  border-color: var(--red);
+  opacity: 0.75;
 }
 
 .welcome-enter:focus-visible {
   outline: 2px solid var(--bone);
-  outline-offset: 3px;
+  outline-offset: 5px;
 }
 
 /* ----- kanji falling behind RONIN (transform only) ------------------------- */
@@ -234,6 +333,9 @@
   inset: 0;
   z-index: -2;
   overflow: hidden;
+  /* nothing falls behind the lines you read */
+  -webkit-mask-image: radial-gradient(24% 20% at 39% 65%, transparent 60%, #000);
+  mask-image: radial-gradient(24% 20% at 39% 65%, transparent 60%, #000);
   font: 500 17px/1.7 var(--font-jp);
   color: var(--red);
 }
@@ -258,15 +360,13 @@
   }
 }
 
-/* ----- the cut: two strokes, the // of the title --------------------------- */
+/* ----- the cut: a blade, its reflection and the guard you drag it by -------- */
 
 .wl-cut {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--cut);
-  width: 0;
+  inset: 0;
   pointer-events: none;
+  transform: translateX(var(--cut));
 }
 
 /* The shear that matches the clip paths: 2 x lean over the full height. */
@@ -274,18 +374,94 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 3px;
-  background: var(--red);
-  box-shadow: 0 0 18px rgba(225, 6, 0, 0.65);
+  left: -1px;
+  width: 2px;
+  background: #ff2a1c;
+  box-shadow: 0 0 14px 1px rgba(255, 30, 12, 0.75), 0 0 70px 6px rgba(225, 6, 0, 0.35);
   transform: skewX(-10.204deg);
 }
 
-.wl-cut i:first-child {
-  left: -10px;
+/* a glint runs down the edge */
+.wl-glint {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 
-.wl-cut i:last-child {
-  left: 7px;
+.wl-glint::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 42%, #fff 50%, transparent 58%);
+  transform: translateY(-60%);
+  animation: wl-glint 4.2s 1.6s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+
+@keyframes wl-glint {
+  45%,
+  100% {
+    transform: translateY(60%);
+  }
+}
+
+.wl-embers span {
+  position: absolute;
+  /* on the seam: --lean to the right at the top, to the left at the bottom */
+  top: calc(var(--p) * 100%);
+  left: calc(var(--lean) * (1 - 2 * var(--p)));
+  width: var(--s);
+  height: var(--s);
+  background: #ff6a3c;
+  opacity: 0;
+  animation: wl-ember var(--t) var(--d) ease-out infinite;
+}
+
+@keyframes wl-ember {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(120deg);
+  }
+}
+
+.wl-cut i:nth-child(2) {
+  left: 5px;
+  width: 1px;
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+.wl-guard {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.wl-guard::before {
+  content: "";
+  position: absolute;
+  inset: 15px;
+  border: 1px solid var(--red);
+  background: #090910;
+  transform: rotate(45deg);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), background 200ms ease;
+}
+
+.wl-guard:hover::before,
+.welcome.dragging .wl-guard::before {
+  background: var(--red);
+  transform: rotate(135deg) scale(1.25);
 }
 
 /* ----- foot: status and keys ----------------------------------------------- */
@@ -299,7 +475,7 @@
   justify-content: space-between;
   gap: 24px;
   font-size: 13px;
-  color: #a9adb5;
+  color: #cfcdca;
   pointer-events: none;
 }
 
@@ -315,14 +491,14 @@
 /* The operator, projected in red light out of the word itself. Sized by the word, so the
    lower third (collar and shoulders) is always hidden behind the letters. */
 .welcome-holo {
-  --size: min(calc(var(--word) * 2.4), 54vh);
+  --size: min(calc(var(--word) * 2.3), 46vh);
+  grid-row: 1;
   position: relative;
   align-self: end;
   width: var(--size);
   height: var(--size);
   margin: 0 calc(var(--word) * 1.5 - var(--size) / 2) calc(var(--size) * -0.31) 0;
-  /* projected light: black falls away, red shines over the falling kanji */
-  mix-blend-mode: screen;
+  isolation: isolate;
 }
 
 .wl-ronin .wl-word {
@@ -330,16 +506,25 @@
   z-index: 1;
 }
 
+/* A dim sun in eclipse behind the operator: dark in the middle so the portrait is what
+   you see, lit only along its rim. Solid, so nothing falls through it. */
+.holo-sun {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #1c0405 35%, #330506 54%, #5e0705 66%, #a80c05 70.5%);
+  box-shadow: 0 0 28px 1px rgba(255, 36, 16, 0.35), 0 0 110px 10px rgba(225, 6, 0, 0.16);
+}
+
+/* The portrait is light on the sun, and stays inside it. */
 .holo-frame {
   position: absolute;
   inset: 0;
   overflow: hidden;
   isolation: isolate;
+  border-radius: 50%;
   background: #000;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent), linear-gradient(to bottom, transparent, #000 14%, #000 84%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent), linear-gradient(to bottom, transparent, #000 14%, #000 84%, transparent);
-  mask-composite: intersect;
+  mix-blend-mode: screen;
   animation: holo-flicker 6.5s linear infinite;
 }
 
@@ -375,11 +560,20 @@
   mix-blend-mode: multiply;
 }
 
+/* on the welcome screen the face is lit pale against the dark sun */
+.welcome-holo .holo-frame::before {
+  background: #ffd9c6;
+}
+
+.welcome-holo .holo-frame::after {
+  opacity: 0.55;
+}
+
 /* scanlines, crawling down */
 .holo-frame::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -3px 0 0;
   z-index: 3;
   background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.62) 2px 3px);
   animation: holo-scan 1.6s linear infinite;
@@ -389,10 +583,10 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: -20%;
+  top: 0;
   height: 18%;
   z-index: 4;
-  background: linear-gradient(to bottom, transparent, rgba(255, 120, 100, 0.35), transparent);
+  background: linear-gradient(to bottom, transparent, rgba(255, 120, 100, 0.16), transparent);
   animation: holo-sweep 3.6s linear infinite;
 }
 
@@ -402,11 +596,11 @@
 
 @keyframes holo-in {
   0% {
-    clip-path: inset(100% 0 0 0);
+    clip-path: inset(100% -60% -60%);
     opacity: 0;
   }
   55% {
-    clip-path: inset(0 0 0 0);
+    clip-path: inset(-60%);
     opacity: 0.8;
   }
   62% {
@@ -419,7 +613,7 @@
     opacity: 0.4;
   }
   100% {
-    clip-path: inset(0 0 0 0);
+    clip-path: inset(-60%);
     opacity: 1;
   }
 }
@@ -449,13 +643,16 @@
 
 @keyframes holo-scan {
   to {
-    background-position: 0 3px;
+    transform: translateY(3px);
   }
 }
 
 @keyframes holo-sweep {
+  from {
+    transform: translateY(-110%);
+  }
   to {
-    top: 110%;
+    transform: translateY(610%);
   }
 }
 
@@ -490,7 +687,7 @@
     welcome-flicker 1.3s 1.05s linear;
 }
 
-.welcome.awake .wl-cut i:last-child {
+.welcome.awake .wl-cut i:nth-child(2) {
   animation-delay: 170ms, 1.05s;
 }
 
@@ -508,6 +705,10 @@
 
 .welcome.awake .wl-under > * {
   animation: welcome-fade 480ms calc(820ms + var(--i) * 130ms) ease both;
+}
+
+.welcome.awake .wl-guard {
+  animation: welcome-in 480ms 900ms ease both;
 }
 
 .welcome.awake .wl-foot {
@@ -536,7 +737,7 @@
 }
 
 .welcome.leaving .welcome-card {
-  transition: --cut 420ms cubic-bezier(0.7, 0, 0.2, 1);
+  transition: --cut 420ms cubic-bezier(0.6, 0, 0.2, 1);
 }
 
 .welcome.leaving[data-side="portfolio"] .welcome-card {
@@ -604,44 +805,51 @@
   }
 }
 
-/* ----- upright screens: the cut runs across, RONIN above and WORLD below ---- */
+/* ----- upright screens: the cut runs across, RONIN above on the left and
+         WORLD below on the right, turned about the guard ------------------------ */
 
 @media (max-width: 760px) and (orientation: portrait) {
   .welcome-card {
     --lean: 5vw;
-    --word: clamp(56px, 23vw, 150px);
+    --word: clamp(44px, 16.5vw, 104px);
   }
 
   .wl-ronin {
-    clip-path: polygon(0 0, 100% 0, 100% calc(var(--cut) - var(--lean) - 6px), 0 calc(var(--cut) + var(--lean) - 6px));
+    clip-path: polygon(0 0, 100% 0, 100% calc(var(--cut) - var(--lean)), 0 calc(var(--cut) + var(--lean)));
   }
 
   .wl-world {
-    background: linear-gradient(to top, rgba(9, 9, 16, 0.92), rgba(9, 9, 16, 0.55));
-    clip-path: polygon(0 calc(var(--cut) + var(--lean) + 6px), 100% calc(var(--cut) - var(--lean) + 6px), 100% 100%, 0 100%);
+    background: linear-gradient(to top, rgba(9, 9, 16, 0.1), rgba(9, 9, 16, 0.3));
+    clip-path: polygon(0 calc(var(--cut) + var(--lean)), 100% calc(var(--cut) - var(--lean)), 100% 100%, 0 100%);
   }
 
   .wl-body {
     display: flex;
     flex-direction: column;
+    transform: translateY(calc(var(--cut) - 50%));
   }
 
   .wl-ronin .wl-body {
-    left: 22px;
-    right: 22px;
-    top: 0;
-    bottom: calc(100% - var(--cut) + 6vw);
+    padding: 0 24px calc(50vh + 5vw);
     justify-content: flex-end;
     align-items: flex-start;
     text-align: left;
   }
 
   .wl-world .wl-body {
-    left: 22px;
-    right: 22px;
-    top: calc(var(--cut) + 9vw);
-    bottom: 0;
-    align-items: flex-start;
+    padding: calc(50vh + 9vw) 24px 0;
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  @supports (height: 100dvh) {
+    .wl-ronin .wl-body {
+      padding-bottom: calc(50dvh + 5vw);
+    }
+
+    .wl-world .wl-body {
+      padding-top: calc(50dvh + 9vw);
+    }
   }
 
   .wl-word {
@@ -649,12 +857,16 @@
   }
 
   .wl-under {
-    gap: 14px;
-    padding-top: 12px;
+    gap: 6px;
+    padding-top: 10px;
   }
 
   .wl-ronin .wl-under {
     align-items: flex-start;
+  }
+
+  .wl-world .wl-under {
+    align-items: flex-end;
   }
 
   .wl-ronin .wl-under > *,
@@ -663,37 +875,86 @@
     margin-right: 0;
   }
 
+  .wl-ronin .wl-arrow {
+    order: 0;
+    transform: none;
+  }
+
+  .welcome[data-side="portfolio"] .wl-ronin .wl-arrow {
+    translate: 6px 0;
+  }
+
+  .wl-rain {
+    -webkit-mask-image: radial-gradient(75% 13% at 25% 41%, transparent 60%, #000);
+    mask-image: radial-gradient(75% 13% at 25% 41%, transparent 60%, #000);
+  }
+
+  .welcome-who {
+    font-size: 17px;
+  }
+
   .welcome-stats {
-    gap: 22px;
+    gap: 14px;
+  }
+
+  .welcome-stat {
+    gap: 5px;
+  }
+
+  .welcome-stat dt {
+    font-size: 13px;
   }
 
   .welcome-stat dd {
-    font-size: 21px;
+    font-size: 19px;
+  }
+
+  .welcome-enter kbd {
+    display: none;
   }
 
   .wl-cut {
-    left: 0;
-    right: 0;
-    top: var(--cut);
-    bottom: auto;
-    width: auto;
-    height: 0;
+    transform: translateY(var(--cut));
   }
 
   .wl-cut i,
-  .wl-cut i:first-child,
-  .wl-cut i:last-child {
+  .wl-cut i:nth-child(2) {
     left: 0;
     right: 0;
-    top: -8px;
+    top: -1px;
     bottom: auto;
     width: auto;
-    height: 3px;
+    height: 2px;
     transform: skewY(-5.711deg);
   }
 
-  .wl-cut i:last-child {
+  .wl-cut i:nth-child(2) {
     top: 5px;
+    height: 1px;
+  }
+
+  .wl-guard {
+    top: 0;
+    left: 50%;
+  }
+
+  .wl-embers span {
+    left: calc(var(--p) * 100%);
+    top: calc(var(--lean) * (1 - 2 * var(--p)));
+  }
+
+  /* along the blade, which lies across */
+  .wl-glint::before {
+    background: linear-gradient(to right, transparent 42%, #fff 50%, transparent 58%);
+    transform: translateX(-60%);
+    animation-name: wl-glint-across;
+  }
+
+  @keyframes wl-glint-across {
+    45%,
+    100% {
+      transform: translateX(60%);
+    }
   }
 
   @keyframes wl-slash {
@@ -706,38 +967,44 @@
   }
 
   .welcome .welcome-holo {
+    --size: min(calc(var(--word) * 2.4), 30vh);
     align-self: flex-start;
     flex: none;
-    margin: 0 0 calc(var(--size) * -0.31) calc(var(--word) * 1.36 - var(--size) / 2);
+    margin: 0 0 calc(var(--size) * -0.31) calc(var(--word) * 1.5 - var(--size) / 2);
   }
 
   .wl-foot {
-    left: 22px;
-    right: 22px;
-    bottom: calc(14px + var(--safe-b));
+    justify-content: center;
+    text-align: center;
+    bottom: calc(18px + var(--safe-b));
   }
 
-  .welcome-enter kbd,
-  .wl-keys {
+  .welcome-status {
     display: none;
   }
 }
 
-/* Short screens (phones on their side): words and buttons only. */
-@media (max-height: 560px) {
+/* Small phones: no room for the numbers (they are on the page itself). */
+@media (max-width: 760px) and (max-height: 640px) and (orientation: portrait) {
+  .welcome-stats {
+    display: none;
+  }
+}
+
+/* Short screens (phones on their side): words and the way in only. */
+@media (max-height: 560px) and (orientation: landscape) {
   .welcome-holo,
-  .wl-body .welcome-stats {
+  .welcome-stats {
     display: none;
   }
 
   .wl-under {
-    gap: 12px;
-    padding-top: 12px;
+    gap: 2px;
+    padding-top: 10px;
   }
 
   .wl-foot {
-    bottom: 10px;
-    font-size: 12px;
+    bottom: calc(10px + var(--safe-b));
   }
 }
 

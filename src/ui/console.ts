@@ -1,6 +1,6 @@
 /**
  * The console on the portfolio page: a small shell over the same data.
- * Tab completes, ↑ ↓ walk the history, and the row of commands under it does
+ * One line until it is used, then the output unrolls under it. Tab completes, ↑ ↓ walk the history, and the row of commands under it does
  * the typing for touch screens. Output is built from text nodes only.
  */
 
@@ -39,6 +39,9 @@ export function createConsole(data: Progress, opts: ConsoleOptions): { el: HTMLE
   const el = make("section", "pf-console");
   el.setAttribute("aria-label", "Console");
   const log = make("div", "pf-console-log");
+  const fold = make("div", "pf-console-fold");
+  fold.append(log);
+  const unroll = (): void => el.classList.add("open");
   log.setAttribute("role", "log");
   const form = make("form", "pf-console-line");
   const prompt = make("span", "pf-prompt", "ronin //");
@@ -48,7 +51,7 @@ export function createConsole(data: Progress, opts: ConsoleOptions): { el: HTMLE
   input.spellcheck = false;
   input.setAttribute("autocapitalize", "off");
   input.setAttribute("aria-label", "Type a command");
-  input.placeholder = "help";
+  input.placeholder = "type help";
   form.append(prompt, input);
 
   const print = (text: string, cls = ""): void => void log.append(make("div", `pf-out ${cls}`, text));
@@ -134,6 +137,7 @@ export function createConsole(data: Progress, opts: ConsoleOptions): { el: HTMLE
     run(input.value);
     input.value = "";
   });
+  input.addEventListener("focus", unroll);
   input.addEventListener("keydown", (e) => {
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       if (!history.length) return;
@@ -157,13 +161,16 @@ export function createConsole(data: Progress, opts: ConsoleOptions): { el: HTMLE
     if (c === "read 1" && !data.writeups.length) continue;
     const b = make("button", "pf-text-btn", c);
     b.type = "button";
-    b.addEventListener("click", () => run(c));
+    b.addEventListener("click", () => {
+      unroll();
+      run(c);
+    });
     quick.append(b);
   }
 
   run("wins");
   history.length = at = 0;
-  print("Type help, or press one of the commands below.");
-  el.append(log, form, quick);
+  print("Type help, or press one of the commands above.");
+  el.append(form, quick, fold);
   return { el };
 }

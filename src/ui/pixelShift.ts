@@ -244,7 +244,7 @@ function drawPage(root: HTMLElement, gw: number, gh: number, images: boolean): C
     const r = el.getBoundingClientRect();
     if (!onScreen(r)) continue;
     const cs = getComputedStyle(el);
-    if (cs.display === "none") continue;
+    if (cs.display === "none" || cs.visibility === "hidden") continue;
     if (visibleColour(cs.backgroundColor) && r.width < W * 0.98) {
       const m = radial(el);
       if (m) {
@@ -296,13 +296,20 @@ function drawPage(root: HTMLElement, gw: number, gh: number, images: boolean): C
         g.ellipse(m.cx, m.cy, m.rx * 0.86, m.ry * 0.86, 0, 0, Math.PI * 2);
         g.clip();
       }
+      if (holo && img.parentElement) {
+        // The portrait is larger than its frame, which crops it.
+        const f = img.parentElement.getBoundingClientRect();
+        g.beginPath();
+        g.rect(f.left * sx, f.top * sy, f.width * sx, f.height * sy);
+        g.clip();
+      }
       if (holo && "filter" in g) g.filter = "grayscale(1) contrast(1.25) brightness(1.1)";
       g.drawImage(img, cx, cy, cw, ch, r.left * sx, r.top * sy, r.width * sx, r.height * sy);
       g.filter = "none";
       if (holo) {
-        // The page tints the portrait red; only where the picture is.
+        // The page tints the portrait; only where the picture is.
         g.globalCompositeOperation = "multiply";
-        g.fillStyle = "rgb(225,6,0)";
+        g.fillStyle = "rgb(255,217,198)";
         g.fillRect(r.left * sx, r.top * sy, r.width * sx, r.height * sy);
       }
       g.restore();
@@ -323,7 +330,7 @@ function drawPage(root: HTMLElement, gw: number, gh: number, images: boolean): C
     const rects = Array.from(range.getClientRects()).filter(onScreen);
     if (!rects.length) continue;
     const cs = getComputedStyle(parent);
-    if (cs.display === "none") continue;
+    if (cs.display === "none" || cs.visibility === "hidden") continue;
     g.fillStyle = cs.color;
     if (rects.length === 1) {
       const r = rects[0];

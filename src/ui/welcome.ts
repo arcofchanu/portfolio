@@ -3,7 +3,8 @@
  * RONIN//WORLD, splits the screen: RONIN (the person) opens the portfolio
  * page, WORLD (the district, seen live through its half) drops you into it.
  * Pointing at a half, or the arrow keys, leans the cut its way; choosing it
- * gives it the whole screen.
+ * gives it the whole screen. The cut can also be dragged by its guard (or from
+ * anywhere): pull it far enough and that half is chosen.
  */
 
 import { DASH, daysSince, plural } from "../format";
@@ -31,6 +32,8 @@ const PASSIVE_KEYS = new Set(["Tab", "Shift", "Control", "Alt", "Meta", "CapsLoc
 const PASS_THROUGH = new Set(["KeyM", "KeyN"]);
 /** Shortcuts to each half (the arrow keys lean the cut, Enter confirms). */
 const KEY_SIDE: Record<string, Side> = { KeyP: "portfolio", Digit1: "portfolio", KeyW: "world", Digit2: "world" };
+/** How far from the middle (in % of the screen) a dragged cut must be let go to choose. */
+const DRAG_CHOOSE = 14;
 const RAIN = "浪人刀闘赤道刃巻鍛封門技鎖索報勝記具試斬破壁鐘旗";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -65,10 +68,10 @@ function stats(p: Progress, side: Side): Stat[] {
   ];
 }
 
-/** Count a number up from zero after `delay` ms. */
-function countUp(node: HTMLElement, value: number, prefix: string, delay: number): void {
+/** Count a number up from zero, once the lines have come in. */
+function countUp(node: HTMLElement, value: number, prefix: string): void {
   node.textContent = `${prefix}0`;
-  const start = performance.now() + delay;
+  const start = performance.now() + 950;
   const dur = 900;
   const step = (now: number): void => {
     const t = Math.min(1, Math.max(0, (now - start) / dur));
@@ -99,7 +102,7 @@ function holo(image: string | undefined): HTMLElement {
   const ghost = el("img", "holo-img holo-ghost");
   setPortrait(ghost, image);
   frame.append(img, ghost, el("div", "holo-sweep"));
-  wrap.append(frame);
+  wrap.append(el("div", "holo-sun"), frame);
   return wrap;
 }
 
@@ -107,13 +110,29 @@ function holo(image: string | undefined): HTMLElement {
 function rain(): HTMLElement {
   const wrap = el("div", "wl-rain");
   wrap.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 5; i++) {
     let col = "";
     for (let k = 0; k < 34; k++) col += (k * 7 + i * 5) % 6 < 2 ? "\n" : `${RAIN[(k * 11 + i * 17) % RAIN.length]}\n`;
     const s = el("span", undefined, col + col);
-    s.style.setProperty("--x", `${3 + i * 7}%`);
-    s.style.setProperty("--o", String(0.1 + ((i * 5) % 4) * 0.05));
+    s.style.setProperty("--x", `${4 + i * 11}%`);
+    s.style.setProperty("--o", String(0.2 + ((i * 5) % 4) * 0.08));
     s.style.setProperty("--t", `${38 + ((i * 13) % 5) * 9}s`);
+    wrap.append(s);
+  }
+  return wrap;
+}
+
+/** Sparks coming off the blade, along its whole length. */
+function embers(): HTMLElement {
+  const wrap = el("div", "wl-embers");
+  for (let i = 0; i < 16; i++) {
+    const s = el("span");
+    s.style.setProperty("--p", String(((i * 37) % 100) / 100));
+    s.style.setProperty("--dx", `${((i * 53) % 150) - 60}px`);
+    s.style.setProperty("--dy", `${-70 - ((i * 29) % 130)}px`);
+    s.style.setProperty("--s", `${2 + (i % 3)}px`);
+    s.style.setProperty("--t", `${3.2 + ((i * 7) % 5) * 0.7}s`);
+    s.style.setProperty("--d", `${-((i * 11) % 16) * 0.4}s`);
     wrap.append(s);
   }
   return wrap;
@@ -134,7 +153,7 @@ export function createWelcome(p: Progress, opts: WelcomeOptions): Welcome {
   const counts: (() => void)[] = [];
   const statList = (side: Side): HTMLElement => {
     const list = el("dl", "welcome-stats");
-    stats(p, side).forEach((s, i) => {
+    stats(p, side).forEach((s) => {
       const item = el("div", "welcome-stat");
       const dd = el("dd");
       const prefix = s.hash ? "#" : "";
@@ -142,11 +161,10 @@ export function createWelcome(p: Progress, opts: WelcomeOptions): Welcome {
       else if (s.value === null) {
         dd.textContent = DASH;
         dd.className = "dash";
-      } else if (opts.reducedMotion || s.value === 0) dd.textContent = `${prefix}${s.value}`;
-      else {
+      } else {
         const value = s.value;
-        dd.textContent = `${prefix}0`;
-        counts.push(() => countUp(dd, value, prefix, 950 + i * 70));
+        dd.textContent = `${prefix}${value}`;
+        if (!opts.reducedMotion && value > 0) counts.push(() => countUp(dd, value, prefix));
       }
       item.append(el("dt", undefined, s.label), dd);
       list.append(item);
@@ -167,30 +185,35 @@ export function createWelcome(p: Progress, opts: WelcomeOptions): Welcome {
       k.setAttribute("aria-hidden", "true");
       b.append(k);
     }
+    const arrow = el("i", "wl-arrow");
+    arrow.setAttribute("aria-hidden", "true");
+    b.append(arrow);
     buttons[side] = b;
     const under = el("div", "wl-under");
     under.append(line, statList(side), b);
     Array.from(under.children).forEach((c, i) => (c as HTMLElement).style.setProperty("--i", String(i)));
-    body.append(side === "portfolio" ? holo(o.image) : el("div"), big, under);
+    if (side === "portfolio") body.append(holo(o.image));
+    body.append(big, under);
     if (side === "portfolio") section.append(rain());
     section.append(body);
-    section.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && lean(side));
+    section.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && !drag && lean(side));
     b.addEventListener("focus", () => b.matches(":focus-visible") && lean(side));
-    section.addEventListener("click", () => choose(side));
+    section.addEventListener("click", () => !dragged && choose(side));
     return section;
   };
 
   const who = el("div", "welcome-who");
   who.append(el("span", "handle", o.handle.trim() || DASH));
   if (o.title.trim()) who.append(el("span", "role", o.title.trim()));
-  const about = el("div", "welcome-who", "The same work as a district you can walk.");
+  const about = el("div", "welcome-who", "The same work, on foot");
 
   const cut = el("div", "wl-cut");
   cut.setAttribute("aria-hidden", "true");
-  cut.append(el("i"), el("i"));
+  cut.append(embers(), el("i"), el("i"), el("b", "wl-guard"));
+  cut.querySelector("i")?.append(el("span", "wl-glint"));
   const foot = el("div", "wl-foot");
   foot.append(statusLine(p));
-  if (!opts.touch) foot.append(el("div", "wl-keys", "← → to lean the cut, Enter to go · N day / night · M sound"));
+  foot.append(el("div", "wl-keys", opts.touch ? "Drag the blade, or tap a side" : "Drag the blade, or ← → and Enter · N day / night · M sound"));
   card.append(half("portfolio", "RONIN", "Open the portfolio", "P", who), half("world", "WORLD", "Drop into the world", "W", about), cut, foot);
   root.append(card);
 
@@ -199,6 +222,10 @@ export function createWelcome(p: Progress, opts: WelcomeOptions): Welcome {
 
   let open = true;
   let side: Side | null = null;
+  /** The cut being dragged: where the pointer and the cut started. */
+  let drag: { id: number; from: number; cut: number; size: number; upright: boolean; moving: boolean } | null = null;
+  /** The click that ends a drag is not a choice. */
+  let dragged = false;
   /** Lean the cut toward the other half: this one is being considered. */
   function lean(to: Side): void {
     if (!open || side === to) return;
@@ -209,6 +236,39 @@ export function createWelcome(p: Progress, opts: WelcomeOptions): Welcome {
 
   root.classList.add("awake");
   for (const start of counts) start();
+
+  const cutNow = (): number => parseFloat(getComputedStyle(card).getPropertyValue("--cut")) || 50;
+  card.addEventListener("pointerdown", (e) => {
+    dragged = false;
+    if (!open || drag || e.button !== 0) return;
+    const upright = matchMedia("(max-width: 760px) and (orientation: portrait)").matches;
+    drag = { id: e.pointerId, from: upright ? e.clientY : e.clientX, cut: cutNow(), size: upright ? card.clientHeight : card.clientWidth, upright, moving: false };
+  });
+  card.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const by = (drag.upright ? e.clientY : e.clientX) - drag.from;
+    if (!drag.moving) {
+      if (Math.abs(by) < 8) return;
+      drag.moving = dragged = true;
+      card.setPointerCapture(e.pointerId);
+      root.classList.add("dragging");
+    }
+    const cut = Math.min(88, Math.max(12, drag.cut + (100 * by) / drag.size));
+    card.style.setProperty("--cut", `${cut.toFixed(2)}%`);
+    if (Math.abs(cut - 50) > 3) lean(cut > 50 ? "portfolio" : "world");
+  });
+  const endDrag = (e: PointerEvent): void => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { moving } = drag;
+    drag = null;
+    if (!moving) return;
+    const cut = cutNow();
+    root.classList.remove("dragging");
+    card.style.removeProperty("--cut"); // springs back to its lean, or on to the edge
+    if (e.type === "pointerup" && Math.abs(cut - 50) >= DRAG_CHOOSE) choose(cut > 50 ? "portfolio" : "world");
+  };
+  card.addEventListener("pointerup", endDrag);
+  card.addEventListener("pointercancel", endDrag);
 
   function choose(to: Side): void {
     if (!open) return;

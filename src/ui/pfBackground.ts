@@ -4,15 +4,18 @@
  * Layers (back → front):
  *   1. Dot grid — subtle fixed dots
  *   2. Kanji rain columns
- *   3. Floating ambient kanji — large, drifting, very faint
- *   4. Horizontal scan pulse — sweeps down periodically
- *   5. Glitch flickers — brief random rectangles
- *   6. Crosshair axes — tracks cursor
+ *   3. Horizontal scan pulse — sweeps down periodically
+ *   4. Glitch flickers — brief random rectangles
+ *   5. Crosshair axes — tracks cursor
+ *
+ * It must never cost the page its smooth scrolling: 30 frames a second, one
+ * canvas pixel per CSS pixel, no blurs.
  */
 
 const KANJI = "浪人電脳夜雨刀闘赤道刃巻鍛封辻門場技鎖索引報勝記具類一二三四五六七八九十試斬破壁未鐘旗";
 
-const COL_GAP = 28;
+const COL_GAP = 44;
+const FRAME_MS = 1000 / 30;
 const CELL = 22;
 const FONT = `500 ${CELL - 4}px "Noto Sans JP", sans-serif`;
 
@@ -41,34 +44,6 @@ function makeCol(x: number, rows: number): Column {
   return { x, speed: rand(0.3, 1.2), head: -rand(0, rows), len, glyphs, delay: rand(0, 120) };
 }
 
-/* -- floating ambient kanji ----------------------------------------------- */
-
-interface Floater {
-  glyph: string;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  alpha: number;
-  rot: number;
-  rotSpeed: number;
-}
-
-function makeFloater(w: number, h: number): Floater {
-  return {
-    glyph: pick(KANJI),
-    x: rand(0, w),
-    y: rand(0, h),
-    vx: rand(-0.15, 0.15),
-    vy: rand(-0.1, -0.4),
-    size: rand(36, 72),
-    alpha: rand(0.02, 0.06),
-    rot: rand(0, Math.PI * 2),
-    rotSpeed: rand(-0.002, 0.002),
-  };
-}
-
 /* -- glitch flicker ------------------------------------------------------- */
 
 interface Glitch {
@@ -95,42 +70,36 @@ export function createPfBackground(container: HTMLElement): {
 
   let w = 0;
   let h = 0;
-  let dpr = 1;
   let rows = 0;
   let cols: Column[] = [];
-  let floaters: Floater[] = [];
   let glitches: Glitch[] = [];
   let raf = 0;
   let running = false;
   let mx = -9999;
   let my = -9999;
   let tick = 0;
+  let last = 0;
 
   // Scan pulse state
   let scanY = -10;
   let scanActive = false;
   let scanCooldown = 0;
 
-  const FLOATER_COUNT = 8;
   const DOT_GAP = 60;
 
   const resize = (): void => {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = container.clientWidth;
     h = container.clientHeight;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
+    canvas.width = w;
+    canvas.height = h;
     canvas.style.width = w + "px";
     canvas.style.height = h + "px";
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     rows = Math.ceil(h / CELL) + 2;
 
     const count = Math.ceil(w / COL_GAP);
     while (cols.length < count) cols.push(makeCol(cols.length * COL_GAP + COL_GAP * 0.5, rows));
     cols.length = count;
     for (let i = 0; i < cols.length; i++) cols[i].x = i * COL_GAP + COL_GAP * 0.5;
-
-    while (floaters.length < FLOATER_COUNT) floaters.push(makeFloater(w, h));
   };
 
   const resetCol = (c: Column): void => {
@@ -161,8 +130,8 @@ export function createPfBackground(container: HTMLElement): {
     ctx.textBaseline = "middle";
 
     for (const c of cols) {
-      if (c.delay > 0) { c.delay--; continue; }
-      c.head += c.speed;
+      if (c.delay > 0) { c.delay -= 2; continue; }
+      c.head += c.speed * 2;
 
       for (let i = 0; i < c.len; i++) {
         const row = Math.floor(c.head) - i;
@@ -179,53 +148,22 @@ export function createPfBackground(container: HTMLElement): {
         if (Math.random() < 0.003) c.glyphs[i] = pick(KANJI);
 
         if (i === 0) {
-          ctx.shadowColor = "rgba(225, 6, 0, 0.6)";
-          ctx.shadowBlur = 8;
           ctx.fillStyle = `rgba(255, 200, 190, ${alpha})`;
         } else {
-          ctx.shadowColor = "transparent";
-          ctx.shadowBlur = 0;
           ctx.fillStyle = `rgba(225, 6, 0, ${alpha})`;
         }
         ctx.fillText(c.glyphs[i] ?? pick(KANJI), c.x, y + CELL * 0.5);
       }
-      ctx.shadowBlur = 0;
 
       if ((Math.floor(c.head) - c.len) * CELL > h + CELL) resetCol(c);
     }
   };
 
-  /* ---- 3. floating ambient kanji ---------------------------------------- */
-
-  const drawFloaters = (): void => {
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    for (const f of floaters) {
-      f.x += f.vx;
-      f.y += f.vy;
-      f.rot += f.rotSpeed;
-
-      // Wrap around
-      if (f.y < -f.size) { f.y = h + f.size; f.x = rand(0, w); }
-      if (f.x < -f.size) f.x = w + f.size;
-      if (f.x > w + f.size) f.x = -f.size;
-
-      ctx.save();
-      ctx.translate(f.x, f.y);
-      ctx.rotate(f.rot);
-      ctx.font = `500 ${f.size}px "Noto Sans JP", sans-serif`;
-      ctx.fillStyle = `rgba(225, 6, 0, ${f.alpha})`;
-      ctx.fillText(f.glyph, 0, 0);
-      ctx.restore();
-    }
-  };
-
-  /* ---- 4. scan pulse ---------------------------------------------------- */
+  /* ---- 3. scan pulse ---------------------------------------------------- */
 
   const drawScanPulse = (): void => {
     if (!scanActive) {
-      scanCooldown--;
+      scanCooldown -= 2;
       if (scanCooldown <= 0) {
         scanActive = true;
         scanY = -4;
@@ -233,7 +171,7 @@ export function createPfBackground(container: HTMLElement): {
       return;
     }
 
-    scanY += 3;
+    scanY += 6;
     if (scanY > h + 4) {
       scanActive = false;
       scanCooldown = Math.floor(rand(300, 500));
@@ -259,11 +197,11 @@ export function createPfBackground(container: HTMLElement): {
     ctx.restore();
   };
 
-  /* ---- 5. glitch flickers ----------------------------------------------- */
+  /* ---- 4. glitch flickers ----------------------------------------------- */
 
   const drawGlitches = (): void => {
     // Spawn new glitches occasionally
-    if (Math.random() < 0.008) {
+    if (Math.random() < 0.012) {
       const gw = rand(30, 150);
       const gh = rand(2, 6);
       glitches.push({
@@ -281,7 +219,7 @@ export function createPfBackground(container: HTMLElement): {
 
     for (let i = glitches.length - 1; i >= 0; i--) {
       const g = glitches[i];
-      g.life++;
+      g.life += 2;
       if (g.life > g.maxLife) { glitches.splice(i, 1); continue; }
 
       ctx.fillStyle = g.color;
@@ -289,7 +227,7 @@ export function createPfBackground(container: HTMLElement): {
     }
   };
 
-  /* ---- 6. crosshair ----------------------------------------------------- */
+  /* ---- 5. crosshair ----------------------------------------------------- */
 
   const drawCrosshair = (): void => {
     if (mx < -1000) return;
@@ -334,23 +272,23 @@ export function createPfBackground(container: HTMLElement): {
 
   /* ---- loop ------------------------------------------------------------- */
 
-  const frame = (): void => {
+  const frame = (now: number): void => {
     if (!running) return;
+    raf = requestAnimationFrame(frame);
+    if (now - last < FRAME_MS - 4) return;
+    last = now;
     tick++;
 
-    ctx.fillStyle = "rgba(9, 9, 16, 0.1)";
+    ctx.fillStyle = "rgba(9, 9, 16, 0.19)";
     ctx.fillRect(0, 0, w, h);
 
-    // Redraw dot grid every ~60 frames so fade doesn't erase it
-    if (tick % 60 === 0) drawDots();
+    // Redraw dot grid every ~30 frames so fade doesn't erase it
+    if (tick % 30 === 0) drawDots();
 
-    drawFloaters();
     drawRain();
     drawScanPulse();
     drawGlitches();
     drawCrosshair();
-
-    raf = requestAnimationFrame(frame);
   };
 
   /* ---- events ----------------------------------------------------------- */
