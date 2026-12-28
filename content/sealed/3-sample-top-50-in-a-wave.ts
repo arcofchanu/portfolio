@@ -2,8 +2,8 @@
 import { goal } from "../define";
 
 export default goal({
-  title: "Sample: top 50 in a wave",
+  title: "Top 50 in a wave",
   note: "Placeholder goal.",
-  done: false,
+  done: true,
   doneDate: "",
 });
