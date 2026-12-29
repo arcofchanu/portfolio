@@ -268,8 +268,9 @@ export function createPortfolio(data: Progress, opts: PortfolioOptions): Portfol
   );
 
   const meta = [o.since ? `Red teaming since ${o.since}` : "", days === null ? "" : days === 0 ? "Last op today" : `Last op ${plural(days, "day")} ago`].filter(Boolean);
-  const links = h("div", "pf-hero-links", button("pf-btn primary", "Walk the world", () => opts.onWorld(null)));
-  if (data.writeups.length) links.append(button("pf-btn", "Read the write-ups", () => goTo("archive")));
+  const actions = h("div", "pf-hero-actions", button("pf-btn primary", "Walk the world", () => opts.onWorld(null)));
+  if (data.writeups.length) actions.append(button("pf-btn", "Read the write-ups", () => goTo("archive")));
+  const links = h("div", "pf-hero-links", actions);
   for (const l of o.links) if (l.url) links.append(link(l.url, l.label, "pf-link"));
   const hero = h(
     "section",

@@ -134,11 +134,12 @@ body {
   right: calc(16px + var(--safe-r));
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 3px;
   pointer-events: auto;
 }
 
 .hud-clock {
+  margin-right: 11px;
   font-variant-numeric: tabular-nums;
   font-size: 13px;
   color: var(--steel);
@@ -166,6 +167,19 @@ body {
 
 .btn-ghost:hover {
   border-color: var(--steel);
+}
+
+.hud-tr .btn-ghost {
+  border-radius: 8px;
+  justify-content: center;
+}
+
+.hud-tr .btn-sky {
+  border-radius: 17px 8px 8px 17px;
+}
+
+.hud-tr .btn-mode {
+  border-radius: 8px 17px 17px 8px;
 }
 
 .btn-ghost.primary {
@@ -254,8 +268,8 @@ body.day .hud-notice {
 }
 
 @media (max-width: 480px) {
-  .hud-tr {
-    gap: 8px;
+  .hud-clock {
+    margin-right: 5px;
   }
 
   .hud-tr .btn-ghost {
@@ -2425,24 +2439,44 @@ body.descending #hud * {
 /* ----- toggle button ----------------------------------------------------- */
 
 body.portfolio-mode .btn-mode {
-  border-color: var(--red);
-  color: var(--red);
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
 }
 
-/* Say where it leads, where there is room. */
+/* The cube and label share one click target in portfolio view. */
+body.portfolio-mode .btn-mode .btn-icon,
+body.portfolio-mode .btn-mode::after {
+  box-sizing: content-box;
+  height: 16px;
+  padding: 8px 14px 8px 11px;
+  border: 1px solid var(--red);
+  border-radius: 8px 17px 17px 8px;
+  background: #090910;
+  transition: background var(--ease);
+}
+
+body.portfolio-mode .btn-mode .btn-icon {
+  border-radius: 17px 8px 8px 17px;
+  padding-inline: 12px 9px;
+}
+
+body.portfolio-mode .btn-mode::after {
+  content: "World";
+  line-height: 16px;
+}
+
+body.portfolio-mode .btn-mode:hover .btn-icon,
+body.portfolio-mode .btn-mode:hover::after {
+  background: #321014;
+}
+
 @media (min-width: 721px) {
   .btn-mode::after {
     content: "Portfolio";
   }
-
-  body.portfolio-mode .btn-mode::after {
-    content: "World";
-  }
-}
-
-body.portfolio-mode .btn-mode {
-  background: #090910;
-  color: var(--bone);
 }
 
 body.welcome-open .btn-mode {

@@ -150,15 +150,30 @@ body.portfolio-mode .pf-bg::after {
 
 /* ----- buttons and links --------------------------------------------------- */
 
+.pf-hero-actions {
+  display: inline-flex;
+  gap: 3px;
+  max-width: 100%;
+}
+
 .pf-btn {
   appearance: none;
+  min-height: 44px;
   padding: 12px 18px;
   border: 1px solid #45464e;
-  border-radius: var(--round);
+  border-radius: 999px;
   background: transparent;
   color: var(--bone);
   font: 500 14px/1 var(--font-display);
   transition: background 150ms ease, border-color 150ms ease;
+}
+
+.pf-btn:first-child:not(:only-child) {
+  border-radius: 22px 8px 8px 22px;
+}
+
+.pf-btn:last-child:not(:only-child) {
+  border-radius: 8px 22px 22px 8px;
 }
 
 .pf-btn:hover {
@@ -1410,7 +1425,9 @@ body.portfolio-mode .pf-kake-foot {
   }
 
   .pf-btn {
-    padding: 12px clamp(10px, 4vw, 18px);
+    padding: 10px clamp(10px, 3vw, 18px);
+    font-size: clamp(13px, 3.8vw, 14px);
+    line-height: 1.2;
   }
 
   /* 16px: iOS zooms into anything smaller */
